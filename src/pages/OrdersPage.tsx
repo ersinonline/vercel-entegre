@@ -213,10 +213,10 @@ export default function OrdersPage() {
       </div>
 
       {/* Sub Tabs */}
-      <div className="flex gap-6 mb-8 border-b border-slate-200">
+      <div className="flex gap-6 mb-8 border-b border-slate-200 overflow-x-auto">
         <button
           onClick={() => setActiveTab('pos')}
-          className={`pb-3 px-2 flex items-center gap-2 text-sm font-medium transition-colors relative ${
+          className={`pb-3 px-2 flex items-center gap-2 text-sm font-medium transition-colors relative whitespace-nowrap ${
             activeTab === 'pos' 
               ? 'text-blue-600 border-b-2 border-blue-600' 
               : 'text-slate-500 hover:text-slate-700'
@@ -227,7 +227,7 @@ export default function OrdersPage() {
         </button>
         <button
           onClick={() => setActiveTab('marketplace')}
-          className={`pb-3 px-2 flex items-center gap-2 text-sm font-medium transition-colors relative ${
+          className={`pb-3 px-2 flex items-center gap-2 text-sm font-medium transition-colors relative whitespace-nowrap ${
             activeTab === 'marketplace' 
               ? 'text-blue-600 border-b-2 border-blue-600' 
               : 'text-slate-500 hover:text-slate-700'
@@ -277,11 +277,11 @@ export default function OrdersPage() {
              <Filter className="w-4 h-4" />
              Filtrele
            </div>
-           <div className="flex bg-slate-100 p-1 rounded-lg">
-             <button onClick={() => setDateFilter('today')} className={`flex-1 py-1 text-xs rounded-md font-medium transition-colors ${dateFilter === 'today' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bugün</button>
-             <button onClick={() => setDateFilter('week')} className={`flex-1 py-1 text-xs rounded-md font-medium transition-colors ${dateFilter === 'week' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bu Hafta</button>
-             <button onClick={() => setDateFilter('month')} className={`flex-1 py-1 text-xs rounded-md font-medium transition-colors ${dateFilter === 'month' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bu Ay</button>
-             <button onClick={() => setDateFilter('all')} className={`flex-1 py-1 text-xs rounded-md font-medium transition-colors ${dateFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Tümü</button>
+           <div className="flex bg-slate-100 p-1 rounded-lg overflow-x-auto">
+             <button onClick={() => setDateFilter('today')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${dateFilter === 'today' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bugün</button>
+             <button onClick={() => setDateFilter('week')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${dateFilter === 'week' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bu Hafta</button>
+             <button onClick={() => setDateFilter('month')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${dateFilter === 'month' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bu Ay</button>
+             <button onClick={() => setDateFilter('all')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${dateFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Tümü</button>
            </div>
         </div>
       </div>

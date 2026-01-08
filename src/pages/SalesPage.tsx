@@ -21,12 +21,12 @@ export default function SalesPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
+    <div className="max-w-7xl mx-auto px-4 py-8 pb-24">
       {/* Tabs */}
-      <div className="flex bg-white rounded-lg p-1 shadow-sm border border-slate-200 mb-6 w-fit mx-auto">
+      <div className="flex bg-white rounded-lg p-1 shadow-sm border border-slate-200 mb-6 w-full md:w-fit mx-auto overflow-x-auto">
         <button
           onClick={() => handleTabChange('pos')}
-          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all ${
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all whitespace-nowrap ${
             activeTab === 'pos'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
@@ -37,7 +37,7 @@ export default function SalesPage() {
         </button>
         <button
           onClick={() => handleTabChange('orders')}
-          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all ${
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all whitespace-nowrap ${
             activeTab === 'orders'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
@@ -48,7 +48,7 @@ export default function SalesPage() {
         </button>
         <button
           onClick={() => handleTabChange('invoices')}
-          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all ${
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all whitespace-nowrap ${
             activeTab === 'invoices'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
@@ -59,7 +59,7 @@ export default function SalesPage() {
         </button>
         <button
           onClick={() => handleTabChange('returns')}
-          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all ${
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all whitespace-nowrap ${
             activeTab === 'returns'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'

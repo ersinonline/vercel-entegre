@@ -266,10 +266,10 @@ export default function FinancialsPage() {
       </div>
 
       {/* Main Tabs */}
-      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit mb-8">
+      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-full md:w-fit mb-8 overflow-x-auto">
         <button
           onClick={() => setActiveTab('transactions')}
-          className={`flex items-center gap-2 px-6 py-2.5 rounded-lg font-medium text-sm transition-all ${
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-lg font-medium text-sm transition-all whitespace-nowrap ${
             activeTab === 'transactions' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
           }`}
         >
@@ -283,7 +283,7 @@ export default function FinancialsPage() {
         </button>
         <button
           onClick={() => setActiveTab('accounts')}
-          className={`flex items-center gap-2 px-6 py-2.5 rounded-lg font-medium text-sm transition-all ${
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-lg font-medium text-sm transition-all whitespace-nowrap ${
             activeTab === 'accounts' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
           }`}
         >
@@ -380,7 +380,7 @@ export default function FinancialsPage() {
           )}
 
           {/* List */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden overflow-x-auto">
             {loading ? (
               <div className="p-8 text-center text-slate-500">Yükleniyor...</div>
             ) : filteredTransactions.length === 0 ? (
@@ -391,7 +391,7 @@ export default function FinancialsPage() {
                 <p className="text-slate-500">Kayıt bulunamadı</p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-100 min-w-[600px] sm:min-w-0">
                 {filteredTransactions.map((item) => (
                   <div key={item.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50 transition-colors">
                     <div className="flex items-center gap-4">

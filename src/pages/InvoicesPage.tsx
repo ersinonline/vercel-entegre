@@ -457,10 +457,10 @@ export default function InvoicesPage() {
              <Filter className="w-4 h-4" />
              Durum Filtresi
            </div>
-           <div className="flex bg-slate-100 p-1 rounded-lg">
-             <button onClick={() => setStatusFilter('all')} className={`flex-1 py-1 text-xs rounded-md font-medium transition-colors ${statusFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Tümü</button>
-             <button onClick={() => setStatusFilter('processed')} className={`flex-1 py-1 text-xs rounded-md font-medium transition-colors ${statusFilter === 'processed' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>İşlenen</button>
-             <button onClick={() => setStatusFilter('pending')} className={`flex-1 py-1 text-xs rounded-md font-medium transition-colors ${statusFilter === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bekleyen</button>
+           <div className="flex bg-slate-100 p-1 rounded-lg overflow-x-auto">
+             <button onClick={() => setStatusFilter('all')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${statusFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Tümü</button>
+             <button onClick={() => setStatusFilter('processed')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${statusFilter === 'processed' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>İşlenen</button>
+             <button onClick={() => setStatusFilter('pending')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${statusFilter === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bekleyen</button>
            </div>
         </div>
       </div>

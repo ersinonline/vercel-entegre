@@ -2,7 +2,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   BarChart3, Package, ShoppingCart, DollarSign,
-  Database, LogOut
+  LogOut
 } from 'lucide-react';
 
 export default function Navbar() {
