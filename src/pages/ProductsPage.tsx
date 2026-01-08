@@ -1,0 +1,302 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import { listProducts, insertProduct } from '../lib/firestoreRepo';
+import { Plus, Search, Edit2, Database } from 'lucide-react';
+import { Product } from '../types';
+
+export default function ProductsPage() {
+  const { company } = useAuth();
+  const navigate = useNavigate();
+  const [products, setProducts] = useState<Product[]>([]);
+  const [search, setSearch] = useState('');
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [stockFilter, setStockFilter] = useState<string>('all');
+  const [pageSize, setPageSize] = useState<number>(100);
+  const [page, setPage] = useState<number>(1);
+  const [modalImage, setModalImage] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [formData, setFormData] = useState({
+    name: '',
+    sku: '',
+    barcode: '',
+    category: '',
+    sale_price: 0,
+    purchase_price: 0,
+    stock: 0,
+    min_stock: 0,
+    tax_rate: 18,
+  });
+
+  useEffect(() => {
+    fetchProducts();
+  }, [company]);
+
+  const fetchProducts = async () => {
+    if (!company) return;
+
+    const data = await listProducts(company.id);
+    setProducts(data as Product[]);
+    setLoading(false);
+  };
+
+  const handleAddProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!company) return;
+
+    await insertProduct(company.id, {
+      ...formData,
+      currency: 'TRY',
+      source: 'manual',
+    });
+    {
+      setFormData({
+        name: '',
+        sku: '',
+        barcode: '',
+        category: '',
+        sale_price: 0,
+        purchase_price: 0,
+        stock: 0,
+        min_stock: 0,
+        tax_rate: 18,
+      });
+      setShowForm(false);
+      fetchProducts();
+    }
+  };
+
+  const filteredProducts = products.filter((p) =>
+    (p.name.toLowerCase().includes(search.toLowerCase()) ||
+      p.sku?.toLowerCase().includes(search.toLowerCase()) ||
+      p.barcode?.toLowerCase().includes(search.toLowerCase())) &&
+    (sourceFilter === 'all' || (p.source || '').toLowerCase().includes(sourceFilter.toLowerCase())) &&
+    (stockFilter === 'all' ||
+      (stockFilter === 'in' ? (p.stock || 0) > 0 : (p.stock || 0) === 0))
+  );
+  const totalCount = products.length;
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const pageItems = filteredProducts.slice((page - 1) * pageSize, page * pageSize);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-8">
+      <div className="flex justify-between items-center mb-8">
+        <h1 className="text-3xl font-bold text-slate-900">Ürünler</h1>
+        <div className="flex gap-2">
+            <button
+            onClick={() => navigate('/xml-import')}
+            className="flex items-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors"
+            >
+            <Database className="w-5 h-5" />
+            XML İçe Aktar
+            </button>
+            <button
+            onClick={() => setShowForm(!showForm)}
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
+            >
+            <Plus className="w-5 h-5" />
+            Ürün Ekle
+            </button>
+        </div>
+      </div>
+
+      {showForm && (
+        <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6 mb-6">
+          <form onSubmit={handleAddProduct} className="space-y-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <input
+                type="text"
+                placeholder="Ürün Adı"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                required
+                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <input
+                type="text"
+                placeholder="SKU"
+                value={formData.sku}
+                onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <input
+                type="text"
+                placeholder="Barcode"
+                value={formData.barcode}
+                onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <input
+                type="number"
+                placeholder="Satış Fiyatı"
+                value={formData.sale_price}
+                onChange={(e) => setFormData({ ...formData, sale_price: parseFloat(e.target.value) })}
+                required
+                step="0.01"
+                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <input
+                type="number"
+                placeholder="Alış Fiyatı"
+                value={formData.purchase_price}
+                onChange={(e) => setFormData({ ...formData, purchase_price: parseFloat(e.target.value) })}
+                step="0.01"
+                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <input
+                type="number"
+                placeholder="Stok"
+                value={formData.stock}
+                onChange={(e) => setFormData({ ...formData, stock: parseInt(e.target.value) })}
+                required
+                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full bg-emerald-600 text-white py-2 rounded-lg hover:bg-emerald-700 transition-colors"
+            >
+              Ürün Oluştur
+            </button>
+          </form>
+        </div>
+      )}
+
+      <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
+        <div className="flex justify-between items-center mb-4">
+          <p className="text-slate-600 text-sm">Toplam ürün: {totalCount}</p>
+          <div className="flex items-center gap-2">
+            <select
+              value={sourceFilter}
+              onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }}
+              className="px-2 py-1 border border-slate-300 rounded text-sm"
+            >
+              <option value="all">Tüm kaynaklar</option>
+              <option value="yenitoptanci">Yenitoptancı</option>
+              <option value="hepsicdn">HepsiCDN</option>
+              <option value="colezium">Colezium</option>
+              <option value="manual">Manuel</option>
+            </select>
+            <select
+              value={stockFilter}
+              onChange={(e) => { setStockFilter(e.target.value); setPage(1); }}
+              className="px-2 py-1 border border-slate-300 rounded text-sm"
+            >
+              <option value="all">Stok: Tümü</option>
+              <option value="in">Stokta olan</option>
+              <option value="out">Stokta olmayan</option>
+            </select>
+            <select
+              value={pageSize}
+              onChange={(e) => { setPageSize(parseInt(e.target.value)); setPage(1); }}
+              className="px-2 py-1 border border-slate-300 rounded text-sm"
+            >
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+              <option value={200}>200</option>
+            </select>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 mb-6 bg-slate-50 px-4 py-2 rounded-lg">
+          <Search className="w-5 h-5 text-slate-500" />
+          <input
+            type="text"
+            placeholder="Ürün adı, SKU veya barcode ara..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="flex-1 bg-slate-50 outline-none text-slate-900"
+          />
+        </div>
+
+        {loading ? (
+          <p className="text-slate-500">Yükleniyor...</p>
+        ) : filteredProducts.length === 0 ? (
+          <p className="text-slate-500">Ürün bulunamadı</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200">
+                  <th className="text-left py-3 px-4 text-sm font-semibold text-slate-900">Görsel</th>
+                  <th className="text-left py-3 px-4 text-sm font-semibold text-slate-900">Ürün Adı</th>
+                  <th className="text-left py-3 px-4 text-sm font-semibold text-slate-900">SKU</th>
+                  <th className="text-left py-3 px-4 text-sm font-semibold text-slate-900">Stok</th>
+                  <th className="text-right py-3 px-4 text-sm font-semibold text-slate-900">Satış Fiyatı</th>
+                  <th className="text-right py-3 px-4 text-sm font-semibold text-slate-900">Alış Fiyatı</th>
+                  <th className="text-center py-3 px-4 text-sm font-semibold text-slate-900">İşlem</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageItems.map((product) => (
+                  <tr key={product.id} className="border-b border-slate-100 hover:bg-slate-50">
+                    <td className="py-3 px-4">
+                      {product.images && product.images.length > 0 ? (
+                        <img
+                          src={product.images[0]}
+                          alt={product.name}
+                          className="w-12 h-12 object-cover rounded cursor-pointer"
+                          onClick={() => setModalImage(product.images![0])}
+                        />
+                      ) : (
+                        <div className="w-12 h-12 bg-slate-200 rounded" />
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-slate-900">{product.name}</td>
+                    <td className="py-3 px-4 text-slate-600 text-sm">{product.sku || '-'}</td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-1 rounded text-sm font-medium ${
+                        product.stock <= product.min_stock
+                          ? 'bg-red-100 text-red-700'
+                          : 'bg-emerald-100 text-emerald-700'
+                      }`}>
+                        {product.stock}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right text-slate-900">
+                      ₺{product.sale_price.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-4 text-right text-slate-600">
+                      {product.purchase_price
+                        ? `₺${product.purchase_price.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}`
+                        : '-'}
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      <button className="p-1 hover:bg-slate-200 rounded text-slate-600 hover:text-slate-900">
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="flex justify-between items-center mt-4">
+              <p className="text-slate-600 text-sm">
+                Sayfa {page} / {totalPages} • Gösterilen {pageItems.length} / {filteredProducts.length}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage(Math.max(1, page - 1))}
+                  className="px-3 py-1 border border-slate-300 rounded text-sm"
+                >
+                  Önceki
+                </button>
+                <button
+                  onClick={() => setPage(Math.min(totalPages, page + 1))}
+                  className="px-3 py-1 border border-slate-300 rounded text-sm"
+                >
+                  Sonraki
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      {modalImage && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => setModalImage(null)}>
+          <img src={modalImage} alt="" className="max-w-4xl max-h-[80vh] rounded shadow-lg" />
+        </div>
+      )}
+    </div>
+  );
+}

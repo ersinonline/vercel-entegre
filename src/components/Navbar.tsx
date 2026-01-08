@@ -1,0 +1,104 @@
+import { useAuth } from '../contexts/AuthContext';
+import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  BarChart3, Package, ShoppingCart, DollarSign,
+  Database, LogOut
+} from 'lucide-react';
+
+export default function Navbar() {
+  const { company, user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+    } catch (error) {
+      console.error('Sign out error:', error);
+    }
+  };
+
+  const navItems = [
+    { path: '/', label: 'Anasayfa', icon: BarChart3 },
+    { path: '/sales?tab=pos', label: 'Satışlar', icon: ShoppingCart },
+    { path: '/products', label: 'Ürünler', icon: Package },
+    { path: '/financials', label: 'Finans', icon: DollarSign },
+  ];
+
+  return (
+    <>
+      {/* Desktop Navbar */}
+      <nav className="fixed top-0 left-0 right-0 h-16 bg-gradient-to-r from-slate-900 to-slate-800 border-b border-slate-700 z-50 hidden md:flex">
+        <div className="w-full max-w-7xl mx-auto px-6 flex items-center justify-between">
+          <div className="flex items-center gap-8 w-1/3">
+            <div className="flex flex-col cursor-pointer" onClick={() => navigate('/')}>
+              <h1 className="text-white font-bold text-lg">{company?.name || 'SaaS POS'}</h1>
+              <p className="text-slate-400 text-xs">{user?.email}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center gap-1 w-1/3">
+            {navItems.map(({ path, label, icon: Icon }) => (
+              <button
+                key={path}
+                onClick={() => navigate(path)}
+                className={`px-4 py-2 rounded-lg flex items-center gap-2 text-sm transition-colors ${
+                  (location.pathname === path.split('?')[0]) || 
+                  (path.includes('/sales') && (location.pathname === '/sales' || location.pathname.startsWith('/marketplace-orders')))
+                    ? 'bg-emerald-500 text-white'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-700'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="flex justify-end w-1/3">
+            <button
+                onClick={handleSignOut}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
+            >
+                <LogOut className="w-4 h-4" />
+                <span className="text-sm">Çıkış</span>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* Mobile Bottom Navigation */}
+      <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-white border-b border-slate-200 z-50 flex items-center justify-between px-4 shadow-sm">
+        <div className="flex flex-col">
+            <h1 className="text-slate-900 font-bold text-lg">{company?.name || 'SaaS POS'}</h1>
+            <p className="text-slate-500 text-xs">{user?.email}</p>
+        </div>
+      </div>
+
+      <nav className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-slate-200 z-50 flex md:hidden items-center justify-around px-2 shadow-lg pb-safe">
+        {navItems.map(({ path, label, icon: Icon }) => (
+          <button
+            key={path}
+            onClick={() => navigate(path)}
+            className={`flex flex-col items-center justify-center w-full h-full space-y-1 ${
+              (location.pathname === path.split('?')[0]) || 
+              (path.includes('/sales') && (location.pathname === '/sales' || location.pathname.startsWith('/marketplace-orders')))
+                ? 'text-emerald-600'
+                : 'text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <Icon className="w-5 h-5" />
+            <span className="text-[10px] font-medium">{label}</span>
+          </button>
+        ))}
+        <button
+            onClick={handleSignOut}
+            className="flex flex-col items-center justify-center w-full h-full space-y-1 text-red-500 hover:text-red-700"
+        >
+            <LogOut className="w-5 h-5" />
+            <span className="text-[10px] font-medium">Çıkış</span>
+        </button>
+      </nav>
+    </>
+  );
+}
