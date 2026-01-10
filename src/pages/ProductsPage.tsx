@@ -206,7 +206,11 @@ export default function ProductsPage() {
             />
           </div>
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full md:w-auto">
-            <p className="text-slate-600 text-sm whitespace-nowrap hidden sm:block">Toplam: {totalCount}</p>
+            <p className="text-slate-600 text-sm whitespace-nowrap hidden sm:block">
+              {filteredProducts.length !== totalCount 
+                ? `Listelenen: ${filteredProducts.length} / Toplam: ${totalCount}`
+                : `Toplam: ${totalCount}`}
+            </p>
             <div className="flex gap-2 w-full sm:w-auto">
               <select
                 value={sourceFilter}

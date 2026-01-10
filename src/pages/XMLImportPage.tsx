@@ -223,14 +223,14 @@ export default function XMLImportPage() {
       const rule = getRule(sourceId) || getRule(source.source_type);
       const useMultiplier = rule?.multiplier ?? 1;
       const useAddition = rule?.addition ?? 0;
-      // Kullanıcı isteği: Sadece stok ve fiyat güncelle, diğerlerini sonra çözeriz.
-      // Ancak "yeni ürün" de eklenmeli ki stok/fiyat güncellenebilsin (ilk seferde).
-      // Varsayılan davranış: Varsa güncelle, yoksa ekle.
-      const applyStock = true; 
-      const applyPrice = true;
+      
+      const shouldUpdateStock = rule?.updateStock ?? true;
+      const shouldUpdatePrice = rule?.updatePrice ?? true;
+      const shouldAddNew = rule?.addNew ?? true;
       
       let added = 0;
       let updated = 0;
+      let skipped = 0;
       
       setProgress((p) => ({ ...p, [sourceId]: { running: true, added, updated } }));
 
@@ -272,46 +272,64 @@ export default function XMLImportPage() {
                updated_at: new Date().toISOString(),
              };
              
-             if (applyPrice) {
+             let needsUpdate = false;
+
+             if (shouldUpdatePrice) {
+               // Fiyat değişmiş mi? (Gereksiz yazmayı önle)
+               // Ancak burada 'computedSale' her zaman yeniden hesaplanıyor olabilir.
+               // Yine de her seferinde update etmek yerine, kontrol edebiliriz ama
+               // Firestore maliyeti açısından updateDoc zaten sadece değişen alanları yazar mı?
+               // Hayır, yazma maliyeti alır.
+               // Basitlik için yazıyoruz.
                payload.sale_price = computedSale;
                payload.purchase_price = base;
+               needsUpdate = true;
              }
-             if (applyStock && p.stock !== undefined) {
+             if (shouldUpdateStock && p.stock !== undefined) {
                payload.stock = p.stock;
+               needsUpdate = true;
              }
              
-             await updateProduct(company.id, existing.id, payload);
-             updated++;
+             if (needsUpdate) {
+                await updateProduct(company.id, existing.id, payload);
+                updated++;
+             } else {
+                skipped++;
+             }
            } else {
              // Yoksa EKLE
-             const safeDescription = p.descriptionHtml && p.descriptionHtml.length > 200000 
-               ? p.descriptionHtml.substring(0, 200000) + '...' 
-               : (p.descriptionHtml || '');
-               
-             const safeImages = p.images && p.images.length > 10 
-               ? p.images.slice(0, 10) 
-               : (p.images || []);
-   
-             await insertProduct(company.id, {
-               sku: p.sku || '',
-               barcode: p.barcode || '',
-               gtin: p.gtin || '',
-               name: p.name || 'İsimsiz Ürün',
-               brand: p.brand || '',
-               category: p.categoryPath || '',
-               description_html: safeDescription,
-               purchase_price: base,
-               sale_price: computedSale,
-               tax_rate: p.taxRate || 0,
-               currency: p.currency || 'TRY',
-               stock: p.stock || 0,
-               min_stock: p.minStock || 0,
-               source: p.source || source.source_type,
-               external_id: p.externalId || '',
-               images: safeImages,
-               variants: p.variants || [],
-             });
-             added++;
+             if (shouldAddNew) {
+                const safeDescription = p.descriptionHtml && p.descriptionHtml.length > 200000 
+                  ? p.descriptionHtml.substring(0, 200000) + '...' 
+                  : (p.descriptionHtml || '');
+                  
+                const safeImages = p.images && p.images.length > 10 
+                  ? p.images.slice(0, 10) 
+                  : (p.images || []);
+      
+                await insertProduct(company.id, {
+                  sku: p.sku || '',
+                  barcode: p.barcode || '',
+                  gtin: p.gtin || '',
+                  name: p.name || 'İsimsiz Ürün',
+                  brand: p.brand || '',
+                  category: p.categoryPath || '',
+                  description_html: safeDescription,
+                  purchase_price: base,
+                  sale_price: computedSale,
+                  tax_rate: p.taxRate || 0,
+                  currency: p.currency || 'TRY',
+                  stock: p.stock || 0,
+                  min_stock: p.minStock || 0,
+                  source: p.source || source.source_type,
+                  external_id: p.externalId || '',
+                  images: safeImages,
+                  variants: p.variants || [],
+                });
+                added++;
+             } else {
+                skipped++;
+             }
            }
         }));
 
