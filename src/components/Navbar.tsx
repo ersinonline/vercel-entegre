@@ -30,21 +30,21 @@ export default function Navbar() {
   return (
     <>
       {/* Desktop Navbar */}
-      <nav className="fixed top-0 left-0 right-0 h-16 bg-gradient-to-r from-slate-900 to-slate-800 border-b border-slate-700 z-50 hidden md:flex">
+      <nav className="fixed top-0 left-0 right-0 h-16 bg-gradient-to-r from-slate-900 to-slate-800 border-b border-slate-700 z-[100] hidden md:flex">
         <div className="w-full max-w-7xl mx-auto px-6 flex items-center justify-between">
-          <div className="flex items-center gap-8 w-1/3">
+          <div className="flex items-center gap-8 shrink-0">
             <div className="flex flex-col cursor-pointer" onClick={() => navigate('/')}>
               <h1 className="text-white font-bold text-lg">{company?.name || 'SaaS POS'}</h1>
               <p className="text-slate-400 text-xs">{user?.email}</p>
             </div>
           </div>
 
-          <div className="flex items-center justify-center gap-1 w-1/3">
+          <div className="flex items-center justify-center gap-2 flex-1 px-8 overflow-x-auto no-scrollbar">
             {navItems.map(({ path, label, icon: Icon }) => (
               <button
                 key={path}
                 onClick={() => navigate(path)}
-                className={`px-4 py-2 rounded-lg flex items-center gap-2 text-sm transition-colors ${
+                className={`px-3 py-2 rounded-lg flex items-center gap-2 text-sm transition-colors whitespace-nowrap ${
                   (location.pathname === path.split('?')[0]) || 
                   (path.includes('/sales') && (location.pathname === '/sales' || location.pathname.startsWith('/marketplace-orders')))
                     ? 'bg-emerald-500 text-white'
@@ -57,7 +57,7 @@ export default function Navbar() {
             ))}
           </div>
 
-          <div className="flex justify-end w-1/3">
+          <div className="flex justify-end shrink-0">
             <button
                 onClick={handleSignOut}
                 className="flex items-center gap-2 px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
