@@ -28,7 +28,7 @@ export default function XMLImportPage() {
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [initializing, setInitializing] = useState(false);
-  const [progress, setProgress] = useState<Record<string, { running: boolean; added: number; updated: number }>>({});
+  const [progress, setProgress] = useState<Record<string, { running: boolean; added: number; updated: number; total?: number; current?: number }>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
 
@@ -235,7 +235,14 @@ export default function XMLImportPage() {
       setProgress((p) => ({ ...p, [sourceId]: { running: true, added, updated } }));
 
       // 4. Ürünleri işle (Batch yerine tek tek - daha güvenli ama yavaş olabilir, şimdilik güvenli olsun)
-      for (const p of parsed) {
+      const totalItems = parsed.length;
+      setProgress((p) => ({ 
+        ...p, 
+        [sourceId]: { running: true, added: 0, updated: 0, total: totalItems, current: 0 } 
+      }));
+
+      for (let i = 0; i < totalItems; i++) {
+        const p = parsed[i];
         const base = p.salePrice || 0;
         const computedSale = Math.max(0, base * useMultiplier + useAddition);
 
@@ -299,8 +306,11 @@ export default function XMLImportPage() {
         }
 
         // İlerleme güncelle (Her 10 üründe bir UI güncellemek daha iyi olabilir ama şimdilik her seferde)
-        if ((added + updated) % 10 === 0) {
-           setProgress((p) => ({ ...p, [sourceId]: { running: true, added, updated } }));
+        if ((i + 1) % 5 === 0 || i === totalItems - 1) {
+           setProgress((p) => ({ 
+             ...p, 
+             [sourceId]: { running: true, added, updated, total: totalItems, current: i + 1 } 
+           }));
         }
       }
 
@@ -479,11 +489,29 @@ export default function XMLImportPage() {
                         </p>
                       )}
                       {progress[source.id] && (
-                        <p className="text-xs text-slate-600 mt-2">
-                          {progress[source.id].running
-                            ? 'İşleniyor...'
-                            : `Bulunan: ${(source.last_summary?.found) ?? '-'}, Yeni: ${progress[source.id].added}, Güncel: ${progress[source.id].updated}, Kalan: ${(source.last_summary?.remaining) ?? '-'}`}
-                        </p>
+                        <div className="mt-2">
+                           <p className="text-xs text-slate-600 mb-1">
+                             {progress[source.id].running ? (
+                               <span className="flex items-center gap-1 font-medium text-blue-600">
+                                 <RefreshCw className="w-3 h-3 animate-spin" />
+                                 İşleniyor: {progress[source.id].current} / {progress[source.id].total || '?'}
+                               </span>
+                             ) : (
+                               <span>
+                                 Sonuç: {progress[source.id].added} yeni, {progress[source.id].updated} güncel
+                               </span>
+                             )}
+                           </p>
+                           {/* Progress Bar */}
+                           {progress[source.id].running && progress[source.id].total && (
+                             <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                               <div 
+                                 className="bg-blue-600 h-full transition-all duration-300 ease-out"
+                                 style={{ width: `${Math.round(((progress[source.id].current || 0) / (progress[source.id].total || 1)) * 100)}%` }}
+                               />
+                             </div>
+                           )}
+                        </div>
                       )}
                       {errors[source.id] && (
                         <p className="text-xs text-red-600 mt-1">{errors[source.id]}</p>

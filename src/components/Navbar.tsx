@@ -2,7 +2,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   BarChart3, Package, ShoppingCart, DollarSign,
-  LogOut
+  LogOut, Users, Printer
 } from 'lucide-react';
 
 export default function Navbar() {
@@ -23,6 +23,8 @@ export default function Navbar() {
     { path: '/sales?tab=pos', label: 'Satışlar', icon: ShoppingCart },
     { path: '/products', label: 'Ürünler', icon: Package },
     { path: '/financials', label: 'Finans', icon: DollarSign },
+    { path: '/customers', label: 'Müşteriler', icon: Users },
+    { path: '/barcode', label: 'Barkod', icon: Printer },
   ];
 
   return (
@@ -75,7 +77,7 @@ export default function Navbar() {
         </div>
       </div>
 
-      <nav className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-slate-200 z-50 flex md:hidden items-center justify-around px-2 shadow-lg pb-safe">
+      <nav className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-slate-200 z-[60] flex md:hidden items-center justify-around px-2 shadow-lg pb-safe">
         {navItems.map(({ path, label, icon: Icon }) => (
           <button
             key={path}

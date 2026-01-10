@@ -18,6 +18,8 @@ import {
   insertInvoice,
   insertIncome,
   insertExpense,
+  listCustomers,
+  insertCustomer
 } from '../lib/firestoreRepo';
 
 const MARKETPLACES = ['Trendyol', 'Hepsiburada', 'Pazarama', 'PttAVM', 'İdefix', 'N11', 'Amazon', 'Çiçeksepeti'];
@@ -30,6 +32,13 @@ export default function MarketplaceOrderEntryPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
+  const [customers, setCustomers] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (company) {
+      listCustomers(company.id).then(setCustomers);
+    }
+  }, [company]);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -190,6 +199,29 @@ export default function MarketplaceOrderEntryPage() {
         return;
     }
 
+      // 1. Check if customer exists or create new
+      let customerId = null;
+      if (formData.customerName) {
+        // Simple check by name
+        const existing = customers.find(c => c.name.toLowerCase() === formData.customerName.toLowerCase());
+        if (existing) {
+          customerId = existing.id;
+        } else {
+          // Create new customer
+          try {
+            const newCust = await insertCustomer(company.id, {
+               name: formData.customerName,
+               email: formData.customerEmail,
+               address: formData.customerAddress,
+               notes: 'Pazaryeri Siparişinden Otomatik Oluşturuldu'
+            });
+            customerId = newCust.id;
+          } catch (err) {
+            console.error('Auto customer create error:', err);
+          }
+        }
+      }
+
     try {
       const sale = await insertSale(company.id, {
         company_id: company.id,
@@ -199,6 +231,7 @@ export default function MarketplaceOrderEntryPage() {
         customer_name: formData.customerName,
         customer_address: formData.customerAddress,
         customer_email: formData.customerEmail,
+        customer_id: customerId,
         
         // Financials
         subtotal: calculations.grossTotal,

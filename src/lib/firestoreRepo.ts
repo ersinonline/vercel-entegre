@@ -303,3 +303,39 @@ export async function deleteInvoiceBySaleId(companyId: string, saleId: string) {
     await deleteDoc(d.ref);
   }
 }
+
+// --- Customers ---
+
+export async function listCustomers(companyId: string) {
+  const col = collection(db, 'companies', companyId, 'customers');
+  const q = query(col, orderBy('name', 'asc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function insertCustomer(companyId: string, payload: any) {
+  const col = collection(db, 'companies', companyId, 'customers');
+  const docRef = await addDoc(col, { ...payload, created_at: serverTimestamp(), balance: 0 });
+  return { id: docRef.id, ...payload };
+}
+
+export async function updateCustomer(companyId: string, id: string, payload: any) {
+  const ref = doc(db, 'companies', companyId, 'customers', id);
+  await updateDoc(ref, { ...payload, updated_at: serverTimestamp() });
+}
+
+export async function deleteCustomer(companyId: string, id: string) {
+  const ref = doc(db, 'companies', companyId, 'customers', id);
+  await deleteDoc(ref);
+}
+
+export async function updateCustomerBalance(companyId: string, id: string, amount: number, type: 'credit' | 'debit') {
+  // credit: alacak (müşteri ödeme yaptı), debit: borç (müşteri ürün aldı)
+  const ref = doc(db, 'companies', companyId, 'customers', id);
+  const snap = await getDoc(ref);
+  if (snap.exists()) {
+    const current = snap.data().balance || 0;
+    const newBalance = type === 'debit' ? current + amount : current - amount;
+    await updateDoc(ref, { balance: newBalance, updated_at: serverTimestamp() });
+  }
+}

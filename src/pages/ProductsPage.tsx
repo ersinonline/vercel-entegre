@@ -164,49 +164,51 @@ export default function ProductsPage() {
       )}
 
       <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
-        <div className="flex justify-between items-center mb-4">
-          <p className="text-slate-600 text-sm">Toplam ürün: {totalCount}</p>
-          <div className="flex items-center gap-2">
-            <select
-              value={sourceFilter}
-              onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }}
-              className="px-2 py-1 border border-slate-300 rounded text-sm"
-            >
-              <option value="all">Tüm kaynaklar</option>
-              <option value="yenitoptanci">Yenitoptancı</option>
-              <option value="hepsicdn">HepsiCDN</option>
-              <option value="colezium">Colezium</option>
-              <option value="manual">Manuel</option>
-            </select>
-            <select
-              value={stockFilter}
-              onChange={(e) => { setStockFilter(e.target.value); setPage(1); }}
-              className="px-2 py-1 border border-slate-300 rounded text-sm"
-            >
-              <option value="all">Stok: Tümü</option>
-              <option value="in">Stokta olan</option>
-              <option value="out">Stokta olmayan</option>
-            </select>
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+          <div className="w-full md:w-auto flex items-center gap-2 bg-slate-50 px-4 py-2 rounded-lg border border-slate-200">
+            <Search className="w-5 h-5 text-slate-500" />
+            <input
+              type="text"
+              placeholder="Ürün adı, SKU veya barcode ara..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="flex-1 bg-slate-50 outline-none text-slate-900 w-full"
+            />
+          </div>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full md:w-auto">
+            <p className="text-slate-600 text-sm whitespace-nowrap hidden sm:block">Toplam: {totalCount}</p>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <select
+                value={sourceFilter}
+                onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }}
+                className="flex-1 sm:flex-none px-2 py-2 border border-slate-300 rounded text-sm bg-white"
+              >
+                <option value="all">Tüm kaynaklar</option>
+                <option value="yenitoptanci">Yenitoptancı</option>
+                <option value="hepsicdn">HepsiCDN</option>
+                <option value="colezium">Colezium</option>
+                <option value="manual">Manuel</option>
+              </select>
+              <select
+                value={stockFilter}
+                onChange={(e) => { setStockFilter(e.target.value); setPage(1); }}
+                className="flex-1 sm:flex-none px-2 py-2 border border-slate-300 rounded text-sm bg-white"
+              >
+                <option value="all">Stok: Tümü</option>
+                <option value="in">Stokta olan</option>
+                <option value="out">Stokta olmayan</option>
+              </select>
+            </div>
             <select
               value={pageSize}
               onChange={(e) => { setPageSize(parseInt(e.target.value)); setPage(1); }}
-              className="px-2 py-1 border border-slate-300 rounded text-sm"
+              className="w-full sm:w-auto px-2 py-2 border border-slate-300 rounded text-sm bg-white"
             >
               <option value={50}>50</option>
               <option value={100}>100</option>
               <option value={200}>200</option>
             </select>
           </div>
-        </div>
-        <div className="flex items-center gap-2 mb-6 bg-slate-50 px-4 py-2 rounded-lg">
-          <Search className="w-5 h-5 text-slate-500" />
-          <input
-            type="text"
-            placeholder="Ürün adı, SKU veya barcode ara..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 bg-slate-50 outline-none text-slate-900"
-          />
         </div>
 
         {loading ? (

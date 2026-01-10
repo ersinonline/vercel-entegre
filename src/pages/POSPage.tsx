@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Trash2, ShoppingCart, Star, Printer, CreditCard } from 'lucide-react';
+import { Trash2, ShoppingCart, Star, Printer, CreditCard, UserPlus, Search } from 'lucide-react';
 import { Product } from '../types';
 import {
   listProducts,
@@ -11,6 +11,9 @@ import {
   insertInvoice,
   insertIncome,
   insertExpense,
+  listCustomers,
+  insertCustomer,
+  updateCustomerBalance
 } from '../lib/firestoreRepo';
 
 const BANKS = ['Akbank', 'Yapı Kredi', 'Garanti BBVA', 'Ziraat Bankası', 'İş Bankası', 'QNB Finansbank', 'Halkbank', 'Vakıfbank', 'Diğer'];
@@ -20,6 +23,13 @@ export default function POSPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [cartItems, setCartItems] = useState<any[]>([]);
   
+  // Customer State
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '', address: '' });
+
   // Payment State
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [selectedBank, setSelectedBank] = useState(BANKS[0]);
@@ -47,7 +57,33 @@ export default function POSPage() {
 
   useEffect(() => {
     fetchProducts();
+    fetchCustomers();
   }, [company]);
+
+  const fetchCustomers = async () => {
+    if (!company) return;
+    const data = await listCustomers(company.id);
+    setCustomers(data);
+  };
+
+  const handleAddCustomer = async () => {
+    if (!company || !newCustomer.name) return;
+    try {
+      const added = await insertCustomer(company.id, newCustomer);
+      setCustomers([...customers, added]);
+      setSelectedCustomer(added);
+      setShowCustomerModal(false);
+      setNewCustomer({ name: '', phone: '', email: '', address: '' });
+    } catch (error) {
+      console.error('Customer add error:', error);
+      alert('Müşteri eklenirken hata oluştu.');
+    }
+  };
+
+  const filteredCustomers = customers.filter(c => 
+    c.name.toLowerCase().includes(customerSearch.toLowerCase()) ||
+    c.phone?.includes(customerSearch)
+  );
 
   useEffect(() => {
     calculateFinancials();
@@ -159,7 +195,9 @@ export default function POSPage() {
         bank_name: paymentMethod === 'card' ? selectedBank : null,
         status: 'completed',
         total_cost: cartItems.reduce((sum, item) => sum + (item.unit_cost || 0) * item.quantity, 0),
-        profit: (financials.total - financials.taxAmount) - cartItems.reduce((sum, item) => sum + (item.unit_cost || 0) * item.quantity, 0)
+        profit: (financials.total - financials.taxAmount) - cartItems.reduce((sum, item) => sum + (item.unit_cost || 0) * item.quantity, 0),
+        customer_id: selectedCustomer?.id || null,
+        customer_name: selectedCustomer?.name || 'Perakende Müşteri'
       };
 
       const sale = await insertSale(company.id, salePayload);
@@ -173,8 +211,8 @@ export default function POSPage() {
         await insertInvoice(company.id, {
           invoice_number: invoiceNumber,
           invoice_date: todayStr,
-          customer_name: 'Perakende Müşteri',
-          customer_address: '',
+          customer_name: selectedCustomer?.name || 'Perakende Müşteri',
+          customer_address: selectedCustomer?.address || '',
           items: cartItems.map(i => ({
             description: i.product_name,
             quantity: i.quantity,
@@ -192,6 +230,21 @@ export default function POSPage() {
         });
       } catch (invErr) {
         console.error('Auto invoice error:', invErr);
+      }
+
+      // Update Customer Balance (Debit)
+      if (selectedCustomer) {
+        // If paid immediately (cash/card), balance doesn't increase (debit then credit)
+        // But usually POS sale is fully paid. So net balance change is 0.
+        // However, user wants to see it in "Cari".
+        // Let's just update balance if it was "On Account" (Veresiye).
+        // If paid by Cash/Card, we assume balance is settled.
+        // BUT, maybe we should record it as transaction history.
+        // For now, let's assume POS is always fully paid, so no balance debt.
+        // If we add "Veresiye" option later, we update balance.
+        // Wait, user said "kayıt açılan müşteriler cariler kısmında da gözüksün".
+        // Just existing in customer list is enough for "gözüksün".
+        // If we want to track sales history, we can query sales by customer_id.
       }
 
       // Auto-create Income (Profit) & Expense (Cost)
@@ -328,7 +381,64 @@ export default function POSPage() {
         {/* Left: Product Grid & Search */}
         <div className="lg:col-span-2 space-y-6">
           
-          {/* Search & Favorites */}
+            {/* Customer Selection */}
+            <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-semibold text-slate-900">Müşteri</h2>
+                <button 
+                  onClick={() => setShowCustomerModal(true)}
+                  className="text-emerald-600 hover:text-emerald-700 text-sm font-medium flex items-center gap-1"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Yeni
+                </button>
+              </div>
+              
+              {selectedCustomer ? (
+                <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-100 rounded-lg">
+                  <div>
+                    <p className="font-medium text-emerald-900">{selectedCustomer.name}</p>
+                    <p className="text-xs text-emerald-700">{selectedCustomer.phone || selectedCustomer.email}</p>
+                  </div>
+                  <button onClick={() => setSelectedCustomer(null)} className="text-emerald-500 hover:text-emerald-700">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+                  <input
+                    type="text"
+                    placeholder="Müşteri ara (Ad, Tel)..."
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                  />
+                  {customerSearch && (
+                    <div className="absolute top-full left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 z-10 max-h-48 overflow-y-auto">
+                      {filteredCustomers.length === 0 ? (
+                        <div className="p-3 text-sm text-slate-500 text-center">
+                          Bulunamadı. <button onClick={() => { setNewCustomer({...newCustomer, name: customerSearch}); setShowCustomerModal(true); setCustomerSearch(''); }} className="text-emerald-600 font-medium">Yeni Ekle</button>
+                        </div>
+                      ) : (
+                        filteredCustomers.map(c => (
+                          <button
+                            key={c.id}
+                            onClick={() => { setSelectedCustomer(c); setCustomerSearch(''); }}
+                            className="w-full text-left p-2 hover:bg-slate-50 text-sm flex justify-between items-center"
+                          >
+                            <span className="font-medium text-slate-900">{c.name}</span>
+                            <span className="text-xs text-slate-500">{c.phone}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Search & Favorites */}
           <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-4">Ürün Ekle</h2>
             <div className="flex gap-2 mb-4">
@@ -501,6 +611,67 @@ export default function POSPage() {
           {/* Recent Sales List Removed as per request */}
         </div>
       </div>
+
+      {/* Customer Modal */}
+      {showCustomerModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-bold text-slate-900 mb-4">Yeni Müşteri Ekle</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Ad Soyad / Firma *</label>
+                <input
+                  type="text"
+                  value={newCustomer.name}
+                  onChange={e => setNewCustomer({...newCustomer, name: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Telefon</label>
+                <input
+                  type="text"
+                  value={newCustomer.phone}
+                  onChange={e => setNewCustomer({...newCustomer, phone: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">E-posta</label>
+                <input
+                  type="email"
+                  value={newCustomer.email}
+                  onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Adres</label>
+                <textarea
+                  rows={2}
+                  value={newCustomer.address}
+                  onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 mt-6">
+              <button 
+                onClick={() => setShowCustomerModal(false)}
+                className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg"
+              >
+                İptal
+              </button>
+              <button 
+                onClick={handleAddCustomer}
+                className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+              >
+                Kaydet
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Receipt Modal */}
       {showReceiptModal && lastSale && (
