@@ -519,27 +519,29 @@ export default function POSPage() {
             {/* Search & Favorites */}
           <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-4">Ürün Ekle</h2>
-            <div className="flex gap-2 mb-4">
+            <div className="flex flex-col sm:flex-row gap-2 mb-4">
               <input
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="SKU / model / barkod / ad"
-                className="flex-1 px-3 py-2 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500"
+                className="flex-1 px-3 py-2 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 w-full"
               />
-              <button
-                onClick={addByCode}
-                className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
-              >
-                Ekle
-              </button>
-              <button
-                onClick={() => setShowScanner(true)}
-                className="px-3 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-900 transition-colors"
-                title="Kamera ile Tara"
-              >
-                <Camera className="w-5 h-5" />
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={addByCode}
+                  className="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
+                >
+                  Ekle
+                </button>
+                <button
+                  onClick={() => setShowScanner(true)}
+                  className="flex-1 sm:flex-none px-3 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-900 transition-colors flex items-center justify-center"
+                  title="Kamera ile Tara"
+                >
+                  <Camera className="w-5 h-5" />
+                </button>
+              </div>
             </div>
             
             {/* Favorites */}
@@ -760,8 +762,8 @@ export default function POSPage() {
 
       {/* Scanner Modal */}
       {showScanner && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md relative">
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[70] p-4">
+          <div className="bg-white rounded-lg p-4 w-full max-w-sm relative flex flex-col max-h-[90vh]">
             <button 
                 onClick={() => setShowScanner(false)}
                 className="absolute top-2 right-2 p-2 bg-slate-100 rounded-full hover:bg-slate-200 z-10"
@@ -769,7 +771,9 @@ export default function POSPage() {
                 <X className="w-5 h-5 text-slate-600" />
             </button>
             <h3 className="text-lg font-bold text-slate-900 mb-4 text-center">Barkod Tara</h3>
-            <div id="reader" className="w-full h-64 bg-slate-100 rounded-lg overflow-hidden"></div>
+            <div className="flex-1 overflow-hidden bg-slate-100 rounded-lg relative">
+                <div id="reader" className="w-full h-full"></div>
+            </div>
             <p className="text-xs text-slate-500 text-center mt-4">Kamerayı barkoda tutun.</p>
           </div>
         </div>
