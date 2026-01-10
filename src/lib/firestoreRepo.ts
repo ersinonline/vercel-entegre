@@ -53,6 +53,11 @@ export async function listProducts(companyId: string) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+export async function deleteProduct(companyId: string, id: string) {
+  const ref = doc(db, 'companies', companyId, 'products', id);
+  await deleteDoc(ref);
+}
+
 // --- Sales & POS ---
 
 export async function insertSale(companyId: string, payload: any) {

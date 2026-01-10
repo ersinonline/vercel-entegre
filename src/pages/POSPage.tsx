@@ -196,6 +196,24 @@ export default function POSPage() {
     };
   }, [showScanner, products]);
 
+  const [filteredProductList, setFilteredProductList] = useState<Product[]>([]);
+  const [showProductList, setShowProductList] = useState(false);
+
+  useEffect(() => {
+    if (code.length > 1) {
+        const term = code.toLowerCase();
+        const matches = products.filter(p => 
+            p.name.toLowerCase().includes(term) || 
+            p.sku?.toLowerCase().includes(term) || 
+            p.barcode?.toLowerCase().includes(term)
+        ).slice(0, 10);
+        setFilteredProductList(matches);
+        setShowProductList(matches.length > 0);
+    } else {
+        setShowProductList(false);
+    }
+  }, [code, products]);
+
   const addToCart = (product: Product) => {
     const existing = cartItems.find((item) => item.product_id === product.id);
     if (existing) {
@@ -519,14 +537,32 @@ export default function POSPage() {
             {/* Search & Favorites */}
           <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-4">Ürün Ekle</h2>
-            <div className="flex flex-col sm:flex-row gap-2 mb-4">
-              <input
-                type="text"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="SKU / model / barkod / ad"
-                className="flex-1 px-3 py-2 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 w-full"
-              />
+            <div className="flex flex-col sm:flex-row gap-2 mb-4 relative">
+              <div className="flex-1 relative">
+                <input
+                  type="text"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="SKU / model / barkod / ad"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500"
+                  onBlur={() => setTimeout(() => setShowProductList(false), 200)}
+                  onFocus={() => code.length > 1 && setShowProductList(true)}
+                />
+                {showProductList && (
+                    <div className="absolute top-full left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 z-20 max-h-60 overflow-y-auto">
+                        {filteredProductList.map(p => (
+                            <button
+                                key={p.id}
+                                onClick={() => { addToCart(p); setCode(''); }}
+                                className="w-full text-left p-3 hover:bg-slate-50 border-b border-slate-50 last:border-0 flex justify-between items-center"
+                            >
+                                <span className="font-medium text-slate-900 truncate mr-2">{p.name}</span>
+                                <span className="text-xs font-bold text-emerald-600 shrink-0">₺{p.sale_price}</span>
+                            </button>
+                        ))}
+                    </div>
+                )}
+              </div>
               <div className="flex gap-2">
                 <button
                   onClick={addByCode}

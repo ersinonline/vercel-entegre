@@ -259,9 +259,9 @@ export default function XMLImportPage() {
            const computedSale = Math.max(0, base * useMultiplier + useAddition);
    
            const keys: { sku?: string; barcode?: string; gtin?: string } = {};
-           if (p.sku) keys.sku = p.sku;
-           if (p.barcode) keys.barcode = p.barcode;
-           if (p.gtin) keys.gtin = p.gtin;
+           if (p.sku) keys.sku = String(p.sku).trim();
+           if (p.barcode) keys.barcode = String(p.barcode).trim();
+           if (p.gtin) keys.gtin = String(p.gtin).trim();
    
            // Ürünü bul
            const existing: any = await findProductByKeys(company.id, keys);

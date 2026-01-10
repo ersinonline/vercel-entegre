@@ -51,19 +51,22 @@ export default function BarcodePage() {
               }
               .label {
                 border: 1px dashed #ccc;
-                padding: 10px;
+                padding: 5px;
                 text-align: center;
-                height: 40mm;
+                height: 35mm;
                 display: flex;
                 flex-direction: column;
                 justify-content: center;
                 align-items: center;
                 page-break-inside: avoid;
+                overflow: hidden;
               }
               .barcode {
                 font-family: 'Libre Barcode 39', cursive;
-                font-size: 32px;
-                margin: 5px 0;
+                font-size: 28px;
+                margin: 2px 0;
+                line-height: 1;
+                white-space: nowrap;
               }
             }
             body { font-family: sans-serif; }
@@ -93,10 +96,10 @@ export default function BarcodePage() {
               // Repeat for quantity
               return Array(p.printQty || 1).fill(0).map(() => `
                 <div class="label">
-                  <div style="font-size: 12px; font-weight: bold; margin-bottom: 5px; max-height: 30px; overflow: hidden;">${p.name}</div>
-                  <div style="font-family: 'Libre Barcode 39'; font-size: 40px;">*${p.sku || p.barcode || '0000'}*</div>
-                  <div style="font-size: 10px;">${p.sku || p.barcode || '-'}</div>
-                  <div style="font-size: 14px; font-weight: bold; margin-top: 5px;">₺${p.sale_price?.toLocaleString('tr-TR', {minimumFractionDigits: 2})}</div>
+                  <div style="font-size: 10px; font-weight: bold; margin-bottom: 2px; max-height: 24px; overflow: hidden; line-height: 1.2;">${p.name}</div>
+                  <div class="barcode">*${p.sku || p.barcode || '0000'}*</div>
+                  <div style="font-size: 9px; margin-top: 2px;">${p.sku || p.barcode || '-'}</div>
+                  <div style="font-size: 14px; font-weight: bold; margin-top: 2px;">₺${p.sale_price?.toLocaleString('tr-TR', {minimumFractionDigits: 2})}</div>
                 </div>
               `).join('');
             }).join('')}

@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { listProducts, insertProduct } from '../lib/firestoreRepo';
+import { listProducts, insertProduct, deleteProduct } from '../lib/firestoreRepo';
 import { cacheProducts, getCachedProducts, getLastSyncTime } from '../lib/productCache';
-import { Plus, Search, Edit2, Database, RefreshCw } from 'lucide-react';
+import { Plus, Search, Edit2, Database, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Product } from '../types';
 
 export default function ProductsPage() {
@@ -64,6 +64,102 @@ export default function ProductsPage() {
     }
   };
 
+  const handleCleanupDuplicates = async () => {
+    if (!company) return;
+    if (!confirm('Mükerrer (aynı SKU veya Barkoda sahip) ürünler taranacak ve fazlalıklar silinecek. Bu işlem geri alınamaz. Devam edilsin mi?')) return;
+
+    setLoading(true);
+    try {
+        // Tüm ürünleri çek (Cache değil, taze veri)
+        const allProducts: any[] = await listProducts(company.id);
+        
+        // Gruplama
+        const skuMap = new Map();
+        const barcodeMap = new Map();
+        const toDelete = new Set();
+
+        // Önce SKU'ya göre bak
+        allProducts.forEach(p => {
+            if (p.sku) {
+                const key = String(p.sku).trim().toUpperCase();
+                if (key) {
+                    if (!skuMap.has(key)) {
+                        skuMap.set(key, [p]);
+                    } else {
+                        skuMap.get(key).push(p);
+                    }
+                }
+            }
+        });
+
+        // SKU duplicate'leri işaretle
+        skuMap.forEach((list, key) => {
+            if (list.length > 1) {
+                // En son güncelleneni (veya oluşturulanı) tut, diğerlerini sil
+                // Listeyi tarihe göre sırala (Yeniden eskiye)
+                list.sort((a:any, b:any) => {
+                    // updatedAt timestamp olabilir veya olmayabilir
+                    const da = a.updatedAt?.seconds || (a.updated_at ? new Date(a.updated_at).getTime()/1000 : 0) || 0;
+                    const db = b.updatedAt?.seconds || (b.updated_at ? new Date(b.updated_at).getTime()/1000 : 0) || 0;
+                    return db - da; 
+                });
+                // İlkini tut, diğerlerini silme listesine ekle
+                for (let i = 1; i < list.length; i++) {
+                    toDelete.add(list[i].id);
+                }
+            }
+        });
+
+        // Şimdi Barcode'a göre bak (Silinecekler hariç)
+        allProducts.forEach(p => {
+            if (toDelete.has(p.id)) return; // Zaten silinecek
+
+            if (p.barcode) {
+                const key = String(p.barcode).trim().toUpperCase();
+                if (key) {
+                    if (!barcodeMap.has(key)) {
+                        barcodeMap.set(key, [p]);
+                    } else {
+                        barcodeMap.get(key).push(p);
+                    }
+                }
+            }
+        });
+
+        // Barcode duplicate'leri işaretle
+        barcodeMap.forEach((list, key) => {
+            if (list.length > 1) {
+                list.sort((a:any, b:any) => {
+                    const da = a.updatedAt?.seconds || (a.updated_at ? new Date(a.updated_at).getTime()/1000 : 0) || 0;
+                    const db = b.updatedAt?.seconds || (b.updated_at ? new Date(b.updated_at).getTime()/1000 : 0) || 0;
+                    return db - da; 
+                });
+                for (let i = 1; i < list.length; i++) {
+                    toDelete.add(list[i].id);
+                }
+            }
+        });
+
+        if (toDelete.size === 0) {
+            alert('Mükerrer kayıt bulunamadı.');
+        } else {
+            if (confirm(`${toDelete.size} adet mükerrer kayıt bulundu. Silinsin mi?`)) {
+                 // Silme işlemi (Batch veya tek tek)
+                 const deletePromises = Array.from(toDelete).map(id => deleteProduct(company.id, id as string));
+                 await Promise.all(deletePromises);
+                 alert(`${toDelete.size} ürün temizlendi.`);
+                 fetchProducts(true); // Yenile
+            }
+        }
+
+    } catch (err) {
+        console.error(err);
+        alert('Hata oluştu.');
+    } finally {
+        setLoading(false);
+    }
+  };
+
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!company) return;
@@ -113,6 +209,13 @@ export default function ProductsPage() {
               title="Listeyi Yenile (Firebase'den Çek)"
             >
               <RefreshCw className={`w-5 h-5 ${syncing ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+                onClick={handleCleanupDuplicates}
+                className="flex-1 md:flex-none items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 text-red-600 rounded-lg hover:bg-red-50 hover:text-red-700 transition-colors flex whitespace-nowrap"
+                title="Mükerrer Kayıtları Temizle"
+            >
+                <ShieldAlert className="w-5 h-5" />
             </button>
             <button
             onClick={() => navigate('/xml-import')}
