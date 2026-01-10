@@ -33,10 +33,11 @@ export default function XMLImportPage() {
 
 
   const fetchXmlText = async (url: string) => {
-    // 1. Önce sunucu importu tetikle (en hızlı ve güvenilir)
-    // 2. Olmazsa local proxy (geliştirme ortamı için)
-    // 3. Olmazsa public proxy'ler
+    // 1. Vercel API Proxy (Hem local hem prod için)
+    // 2. Local Proxy (Fallback)
+    // 3. Public Proxies
     const attempts = [
+      `/api/proxy?url=${encodeURIComponent(url)}`,
       `http://localhost:8787/proxy?url=${encodeURIComponent(url)}`,
       `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
       `https://cors.isomorphic-git.org/${url}`,
