@@ -235,83 +235,92 @@ export default function XMLImportPage() {
       setProgress((p) => ({ ...p, [sourceId]: { running: true, added, updated } }));
 
       // 4. Ürünleri işle (Batch yerine tek tek - daha güvenli ama yavaş olabilir, şimdilik güvenli olsun)
+      // Chunking ile arayüzün donmasını engelle
       const totalItems = parsed.length;
       setProgress((p) => ({ 
         ...p, 
         [sourceId]: { running: true, added: 0, updated: 0, total: totalItems, current: 0 } 
       }));
 
-      for (let i = 0; i < totalItems; i++) {
-        const p = parsed[i];
-        const base = p.salePrice || 0;
-        const computedSale = Math.max(0, base * useMultiplier + useAddition);
+      const CHUNK_SIZE = 50; // 50'şerli işle
+      for (let i = 0; i < totalItems; i += CHUNK_SIZE) {
+        // UI'ın nefes alması için kısa bir gecikme
+        await new Promise(resolve => setTimeout(resolve, 0));
 
-        const keys: { sku?: string; barcode?: string; gtin?: string } = {};
-        if (p.sku) keys.sku = p.sku;
-        if (p.barcode) keys.barcode = p.barcode;
-        if (p.gtin) keys.gtin = p.gtin;
+        const chunk = parsed.slice(i, i + CHUNK_SIZE);
+        
+        // Chunk içindekileri parallel işleyelim mi?
+        // Firestore yazma limiti var (saniyede 500 civarı). Parallel yapabiliriz ama batch write daha iyi olur.
+        // Ancak burada karmaşık logic var (find -> update/insert). Transaction veya Batch zor olabilir çünkü okuma yapıyoruz.
+        // Parallel Promise.all ile hızlandıralım.
+        
+        await Promise.all(chunk.map(async (p: any) => {
+           const base = p.salePrice || 0;
+           const computedSale = Math.max(0, base * useMultiplier + useAddition);
+   
+           const keys: { sku?: string; barcode?: string; gtin?: string } = {};
+           if (p.sku) keys.sku = p.sku;
+           if (p.barcode) keys.barcode = p.barcode;
+           if (p.gtin) keys.gtin = p.gtin;
+   
+           // Ürünü bul
+           const existing: any = await findProductByKeys(company.id, keys);
+   
+           if (existing) {
+             // Varsa GÜNCELLE
+             const payload: any = {
+               updated_at: new Date().toISOString(),
+             };
+             
+             if (applyPrice) {
+               payload.sale_price = computedSale;
+               payload.purchase_price = base;
+             }
+             if (applyStock && p.stock !== undefined) {
+               payload.stock = p.stock;
+             }
+             
+             await updateProduct(company.id, existing.id, payload);
+             updated++;
+           } else {
+             // Yoksa EKLE
+             const safeDescription = p.descriptionHtml && p.descriptionHtml.length > 200000 
+               ? p.descriptionHtml.substring(0, 200000) + '...' 
+               : (p.descriptionHtml || '');
+               
+             const safeImages = p.images && p.images.length > 10 
+               ? p.images.slice(0, 10) 
+               : (p.images || []);
+   
+             await insertProduct(company.id, {
+               sku: p.sku || '',
+               barcode: p.barcode || '',
+               gtin: p.gtin || '',
+               name: p.name || 'İsimsiz Ürün',
+               brand: p.brand || '',
+               category: p.categoryPath || '',
+               description_html: safeDescription,
+               purchase_price: base,
+               sale_price: computedSale,
+               tax_rate: p.taxRate || 0,
+               currency: p.currency || 'TRY',
+               stock: p.stock || 0,
+               min_stock: p.minStock || 0,
+               source: p.source || source.source_type,
+               external_id: p.externalId || '',
+               images: safeImages,
+               variants: p.variants || [],
+             });
+             added++;
+           }
+        }));
 
-        // Ürünü bul
-        const existing: any = await findProductByKeys(company.id, keys);
-
-        if (existing) {
-          // Varsa GÜNCELLE (Sadece stok ve fiyat)
-          const payload: any = {
-            updated_at: new Date().toISOString(),
-          };
-          
-          if (applyPrice) {
-            payload.sale_price = computedSale;
-            payload.purchase_price = base;
-          }
-          if (applyStock && p.stock !== undefined) {
-            payload.stock = p.stock;
-          }
-          
-          await updateProduct(company.id, existing.id, payload);
-          updated++;
-        } else {
-          // Yoksa EKLE (Temel bilgilerle)
-          // Firestore limiti (1MB) için önlem:
-          // 1. Açıklamayı kırp (max 500kb ~ 500k karakter, güvenli olması için 200k yapalım)
-          // 2. Görselleri sınırla (max 10 görsel)
-          const safeDescription = p.descriptionHtml && p.descriptionHtml.length > 200000 
-            ? p.descriptionHtml.substring(0, 200000) + '...' 
-            : (p.descriptionHtml || '');
-            
-          const safeImages = p.images && p.images.length > 10 
-            ? p.images.slice(0, 10) 
-            : (p.images || []);
-
-          await insertProduct(company.id, {
-            sku: p.sku || '',
-            barcode: p.barcode || '',
-            gtin: p.gtin || '',
-            name: p.name || 'İsimsiz Ürün',
-            brand: p.brand || '',
-            category: p.categoryPath || '',
-            description_html: safeDescription,
-            purchase_price: base,
-            sale_price: computedSale,
-            tax_rate: p.taxRate || 0,
-            currency: p.currency || 'TRY',
-            stock: p.stock || 0,
-            min_stock: p.minStock || 0,
-            source: p.source || source.source_type,
-            external_id: p.externalId || '',
-            images: safeImages,
-            variants: p.variants || [],
-          });
-          added++;
-        }
-
-        // İlerleme güncelle (Her 10 üründe bir UI güncellemek daha iyi olabilir ama şimdilik her seferde)
-        if ((i + 1) % 5 === 0 || i === totalItems - 1) {
-           setProgress((p) => ({ 
+        // İlerleme güncelle
+        const currentProgress = Math.min(i + CHUNK_SIZE, totalItems);
+        setProgress((p) => ({ 
              ...p, 
-             [sourceId]: { running: true, added, updated, total: totalItems, current: i + 1 } 
-           }));
-        }
+             [sourceId]: { running: true, added, updated, total: totalItems, current: currentProgress } 
+        }));
       }
 
       // 5. Kayıt ve Temizlik

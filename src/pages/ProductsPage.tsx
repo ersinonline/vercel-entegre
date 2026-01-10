@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { listProducts, insertProduct } from '../lib/firestoreRepo';
-import { Plus, Search, Edit2, Database } from 'lucide-react';
+import { cacheProducts, getCachedProducts, getLastSyncTime } from '../lib/productCache';
+import { Plus, Search, Edit2, Database, RefreshCw } from 'lucide-react';
 import { Product } from '../types';
 
 export default function ProductsPage() {
@@ -17,6 +18,7 @@ export default function ProductsPage() {
   const [modalImage, setModalImage] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     sku: '',
@@ -33,12 +35,33 @@ export default function ProductsPage() {
     fetchProducts();
   }, [company]);
 
-  const fetchProducts = async () => {
+  const fetchProducts = async (forceSync = false) => {
     if (!company) return;
+    
+    // 1. Try cache first
+    if (!forceSync) {
+      const cached = await getCachedProducts();
+      if (cached && cached.length > 0) {
+        setProducts(cached as Product[]);
+        setLoading(false);
+        // Background sync if cache is old (e.g. > 1 hour) could be added here
+        return;
+      }
+    }
 
-    const data = await listProducts(company.id);
-    setProducts(data as Product[]);
-    setLoading(false);
+    // 2. Fetch from Firebase
+    setSyncing(true);
+    try {
+      const data = await listProducts(company.id);
+      setProducts(data as Product[]);
+      // 3. Update Cache
+      await cacheProducts(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+      setSyncing(false);
+    }
   };
 
   const handleAddProduct = async (e: React.FormEvent) => {
@@ -84,6 +107,13 @@ export default function ProductsPage() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
         <h1 className="text-3xl font-bold text-slate-900">Ürünler</h1>
         <div className="flex flex-wrap gap-2 w-full md:w-auto">
+            <button
+              onClick={() => fetchProducts(true)}
+              className="flex-1 md:flex-none items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors flex whitespace-nowrap"
+              title="Listeyi Yenile (Firebase'den Çek)"
+            >
+              <RefreshCw className={`w-5 h-5 ${syncing ? 'animate-spin' : ''}`} />
+            </button>
             <button
             onClick={() => navigate('/xml-import')}
             className="flex-1 md:flex-none items-center justify-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors flex whitespace-nowrap"

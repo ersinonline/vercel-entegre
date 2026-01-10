@@ -1,7 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Trash2, ShoppingCart, Star, Printer, CreditCard, UserPlus, Search } from 'lucide-react';
+import { Trash2, ShoppingCart, Star, Printer, CreditCard, UserPlus, Search, Camera, X } from 'lucide-react';
 import { Product } from '../types';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
+import { Html5QrcodeScanner } from 'html5-qrcode';
+import { getCachedProducts, cacheProducts } from '../lib/productCache';
 import {
   listProducts,
   insertSale,
@@ -23,6 +26,10 @@ export default function POSPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [cartItems, setCartItems] = useState<any[]>([]);
   
+  // Camera Scanner State
+  const [showScanner, setShowScanner] = useState(false);
+  const scannerRef = useRef<Html5QrcodeScanner | null>(null);
+
   // Customer State
   const [customers, setCustomers] = useState<any[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
@@ -53,6 +60,20 @@ export default function POSPage() {
     subtotal: 0,
     taxAmount: 0,
     total: 0,
+  });
+
+  // Barkod okuyucu entegrasyonu
+  useBarcodeScanner((barcode) => {
+    console.log('Barkod okundu:', barcode);
+    const product = products.find(p => p.barcode === barcode || p.sku === barcode || p.gtin === barcode);
+    if (product) {
+      addToCart(product);
+      // İsteğe bağlı: Sesli bildirim (beep)
+    } else {
+      // Bulunamadı uyarısı (Toast mesajı daha iyi olur ama şimdilik alert)
+      // alert('Barkod bulunamadı: ' + barcode); // Kullanıcı deneyimini bozmamak için console.log
+      console.warn('Barkod bulunamadı:', barcode);
+    }
   });
 
   useEffect(() => {
@@ -111,12 +132,69 @@ export default function POSPage() {
 
   const fetchProducts = async () => {
     if (!company) return;
-    const data = await listProducts(company.id);
-    const inStock = (data as Product[])
-      .filter((p) => (p.stock || 0) > 0)
-      .sort((a, b) => a.name.localeCompare(b.name));
-    setProducts(inStock);
+    
+    // 1. Try cache first
+    const cached = await getCachedProducts();
+    if (cached && cached.length > 0) {
+      const inStock = (cached as Product[])
+        .filter((p) => (p.stock || 0) > 0)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      setProducts(inStock);
+      
+      // Background sync (silent)
+      listProducts(company.id).then(async (data) => {
+         await cacheProducts(data);
+         // Optional: update state if needed, but risky for UX if list jumps
+         // Let's just update cache for next reload.
+      });
+    } else {
+      // 2. Fetch fresh if no cache
+      const data = await listProducts(company.id);
+      await cacheProducts(data);
+      const inStock = (data as Product[])
+        .filter((p) => (p.stock || 0) > 0)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      setProducts(inStock);
+    }
   };
+
+  // Camera Scanner Logic
+  useEffect(() => {
+    if (showScanner && !scannerRef.current) {
+        // Wait for DOM
+        setTimeout(() => {
+            const scanner = new Html5QrcodeScanner(
+                "reader",
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                /* verbose= */ false
+            );
+            
+            scanner.render((decodedText) => {
+                console.log("Scan success:", decodedText);
+                const product = products.find(p => p.barcode === decodedText || p.sku === decodedText || p.gtin === decodedText);
+                if (product) {
+                    addToCart(product);
+                    // scanner.clear(); // Stop after one scan? Or keep scanning?
+                    // Let's keep scanning but maybe show a toast.
+                    // For now just beep or visual feedback.
+                    alert(`Eklendi: ${product.name}`);
+                } else {
+                    alert('Ürün bulunamadı: ' + decodedText);
+                }
+            }, (errorMessage) => {
+                // ignore errors
+            });
+            scannerRef.current = scanner;
+        }, 100);
+    }
+
+    return () => {
+        if (!showScanner && scannerRef.current) {
+            scannerRef.current.clear().catch(console.error);
+            scannerRef.current = null;
+        }
+    };
+  }, [showScanner, products]);
 
   const addToCart = (product: Product) => {
     const existing = cartItems.find((item) => item.product_id === product.id);
@@ -455,6 +533,13 @@ export default function POSPage() {
               >
                 Ekle
               </button>
+              <button
+                onClick={() => setShowScanner(true)}
+                className="px-3 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-900 transition-colors"
+                title="Kamera ile Tara"
+              >
+                <Camera className="w-5 h-5" />
+              </button>
             </div>
             
             {/* Favorites */}
@@ -669,6 +754,23 @@ export default function POSPage() {
                 Kaydet
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scanner Modal */}
+      {showScanner && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md relative">
+            <button 
+                onClick={() => setShowScanner(false)}
+                className="absolute top-2 right-2 p-2 bg-slate-100 rounded-full hover:bg-slate-200 z-10"
+            >
+                <X className="w-5 h-5 text-slate-600" />
+            </button>
+            <h3 className="text-lg font-bold text-slate-900 mb-4 text-center">Barkod Tara</h3>
+            <div id="reader" className="w-full h-64 bg-slate-100 rounded-lg overflow-hidden"></div>
+            <p className="text-xs text-slate-500 text-center mt-4">Kamerayı barkoda tutun.</p>
           </div>
         </div>
       )}
