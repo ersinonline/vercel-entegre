@@ -88,6 +88,34 @@ export async function listSaleItems(companyId: string, saleId: string) {
 export async function deleteSale(companyId: string, id: string) {
   const ref = doc(db, 'companies', companyId, 'sales', id);
   await deleteDoc(ref);
+
+  // Delete related Incomes
+  const incomeCol = collection(db, 'companies', companyId, 'incomes');
+  const incomeQ = query(incomeCol, where('sale_id', '==', id));
+  const incomeSnap = await getDocs(incomeQ);
+  for (const d of incomeSnap.docs) {
+    await deleteDoc(d.ref);
+  }
+
+  // Delete related Expenses
+  const expenseCol = collection(db, 'companies', companyId, 'expenses');
+  const expenseQ = query(expenseCol, where('sale_id', '==', id));
+  const expenseSnap = await getDocs(expenseQ);
+  for (const d of expenseSnap.docs) {
+    await deleteDoc(d.ref);
+  }
+
+  // Delete related Invoices
+  await deleteInvoiceBySaleId(companyId, id);
+}
+
+export async function getSale(companyId: string, id: string) {
+  const ref = doc(db, 'companies', companyId, 'sales', id);
+  const snap = await getDoc(ref);
+  if (snap.exists()) {
+    return { id: snap.id, ...snap.data() };
+  }
+  return null;
 }
 
 export async function updateSale(companyId: string, id: string, payload: any) {

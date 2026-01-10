@@ -11,6 +11,7 @@ export default function InvoicesPage() {
   const [showForm, setShowForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'processed' | 'pending'>('all');
+  const [pendingUploads, setPendingUploads] = useState<Record<string, File | null>>({});
   
   // Invoice Builder State
   const [formData, setFormData] = useState({
@@ -403,7 +404,7 @@ export default function InvoicesPage() {
   }, { total: 0, tax: 0, count: 0 });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
+    <div className="max-w-7xl mx.auto px-4 py-8">
       <div className="flex justify-between items-center mb-8">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Faturalar</h1>
@@ -674,22 +675,58 @@ export default function InvoicesPage() {
                 <p className="text-base font-bold text-slate-900 mt-1">
                   ₺{(invoice.total_amount || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
+                {!invoice.file_url && (
+                  <div className="mt-2 p-3 border border-amber-200 bg-amber-50 rounded-lg text-amber-800 text-sm">
+                    Fatura yüklemeniz bekleniyor
+                    <div className="mt-2 flex items-center gap-2">
+                      <input
+                        type="file"
+                        accept="image/*,.pdf"
+                        onChange={(e) => setPendingUploads(prev => ({ ...prev, [invoice.id]: e.target.files?.[0] || null }))}
+                        className="text-xs"
+                      />
+                      <button
+                        onClick={async () => {
+                          if (!company) return;
+                          const file = pendingUploads[invoice.id];
+                          if (!file) return;
+                          const uploaded = await uploadInvoiceFile(company.id, file);
+                          await updateInvoice(company.id, invoice.id, { file_url: uploaded.url, file_path: uploaded.path, status: 'processed' });
+                          setPendingUploads(prev => ({ ...prev, [invoice.id]: null }));
+                          fetchInvoices();
+                        }}
+                        className="px-3 py-1 bg-slate-900 text-white rounded-md text-xs hover:bg-slate-800"
+                      >
+                        Yükle
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {invoice.file_url && (
+                  <div className="mt-2 text-xs text-slate-500">
+                    Dosya yüklendi. İsterseniz değiştirip yeniden yükleyebilirsiniz.
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                <button
-                  onClick={() => toggleProcessed(invoice)}
-                  className={`p-2.5 rounded-lg transition-colors ${invoice.status === 'processed' ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
-                  title={invoice.status === 'processed' ? 'İşlenmedi Yap' : 'İşlendi Olarak İşaretle'}
-                >
-                  {invoice.status === 'processed' ? <Check className="w-5 h-5" /> : <X className="w-5 h-5" />}
-                </button>
-                <button
-                  onClick={() => handlePrint(invoice)}
-                  className="p-2.5 text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-lg transition-colors"
-                  title="Yazdır"
-                >
-                  <Printer className="w-5 h-5" />
-                </button>
+                {!(invoice.marketplace && ['trendyol', 'pazarama'].includes(invoice.marketplace.toLowerCase())) && (
+                  <button
+                    onClick={() => toggleProcessed(invoice)}
+                    className={`p-2.5 rounded-lg transition-colors ${invoice.status === 'processed' ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
+                    title={invoice.status === 'processed' ? 'İşlenmedi Yap' : 'İşlendi Olarak İşaretle'}
+                  >
+                    {invoice.status === 'processed' ? <Check className="w-5 h-5" /> : <X className="w-5 h-5" />}
+                  </button>
+                )}
+                {(!(invoice.marketplace && ['trendyol', 'pazarama'].includes(invoice.marketplace.toLowerCase())) || !!invoice.file_url) && (
+                  <button
+                    onClick={() => handlePrint(invoice)}
+                    className="p-2.5 text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-lg transition-colors"
+                    title="Yazdır"
+                  >
+                    <Printer className="w-5 h-5" />
+                  </button>
+                )}
                 {invoice.file_url && (
                   <a
                     href={invoice.file_url}
@@ -701,13 +738,37 @@ export default function InvoicesPage() {
                     <Download className="w-5 h-5" />
                   </a>
                 )}
-                <button
-                  onClick={() => handleDelete(invoice.id, invoice.file_path)}
-                  className="p-2.5 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
-                  title="Sil"
-                >
-                  <Trash2 className="w-5 h-5" />
-                </button>
+                {invoice.file_url && (
+                  <label className="p-2.5 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer" title="Dosyayı Değiştir">
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={async (e) => {
+                        if (!company) return;
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        // Delete previous file if exists
+                        if (invoice.file_path) {
+                          await deleteInvoiceFile(invoice.file_path);
+                        }
+                        const uploaded = await uploadInvoiceFile(company.id, file);
+                        await updateInvoice(company.id, invoice.id, { file_url: uploaded.url, file_path: uploaded.path });
+                        fetchInvoices();
+                      }}
+                      className="hidden"
+                    />
+                    Değiştir
+                  </label>
+                )}
+                {!(invoice.marketplace && ['trendyol', 'pazarama'].includes(invoice.marketplace.toLowerCase()) && invoice.sale_id) && (
+                  <button
+                    onClick={() => handleDelete(invoice.id, invoice.file_path)}
+                    className="p-2.5 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
+                    title="Sil"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                )}
               </div>
             </div>
           ))

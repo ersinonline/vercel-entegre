@@ -9,6 +9,7 @@ import FinancialsPage from './pages/FinancialsPage';
 import XMLImportPage from './pages/XMLImportPage';
 import CustomersPage from './pages/CustomersPage';
 import BarcodePage from './pages/BarcodePage';
+import SettingsPage from './pages/SettingsPage';
 import Navbar from './components/Navbar';
 import CompanySetupPage from './pages/CompanySetupPage';
 
@@ -45,6 +46,7 @@ function AppContent() {
           <Route path="/financials" element={<FinancialsPage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/barcode" element={<BarcodePage />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="/expenses" element={<Navigate to="/financials" replace />} />
           <Route path="/bank-accounts" element={<Navigate to="/financials" replace />} />
           <Route path="/marketplace-orders/new" element={<MarketplaceOrderEntryPage />} />

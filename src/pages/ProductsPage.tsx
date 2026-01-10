@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { listProducts, insertProduct, deleteProduct } from '../lib/firestoreRepo';
-import { cacheProducts, getCachedProducts, getLastSyncTime } from '../lib/productCache';
-import { Plus, Search, Edit2, Database, RefreshCw, ShieldAlert } from 'lucide-react';
+import { listProducts, insertProduct, updateProduct, deleteProduct } from '../lib/firestoreRepo';
+import { cacheProducts, getCachedProducts } from '../lib/productCache';
+import { Plus, Search, Edit2, Database, RefreshCw, ShieldAlert, Trash2, X } from 'lucide-react';
 import { Product } from '../types';
 
 export default function ProductsPage() {
@@ -19,6 +19,10 @@ export default function ProductsPage() {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  
+  // Edit Mode State
+  const [editingId, setEditingId] = useState<string | null>(null);
+
   const [formData, setFormData] = useState({
     name: '',
     sku: '',
@@ -160,16 +164,76 @@ export default function ProductsPage() {
     }
   };
 
-  const handleAddProduct = async (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!company) return;
 
-    await insertProduct(company.id, {
-      ...formData,
-      currency: 'TRY',
-      source: 'manual',
-    });
-    {
+    try {
+        if (editingId) {
+            // Update
+            await updateProduct(company.id, editingId, formData);
+        } else {
+            // Create
+            await insertProduct(company.id, {
+                ...formData,
+                currency: 'TRY',
+                source: 'manual',
+            });
+        }
+
+        // Reset
+        setFormData({
+            name: '',
+            sku: '',
+            barcode: '',
+            category: '',
+            sale_price: 0,
+            purchase_price: 0,
+            stock: 0,
+            min_stock: 0,
+            tax_rate: 18,
+        });
+        setShowForm(false);
+        setEditingId(null);
+        fetchProducts();
+    } catch (error) {
+        console.error(error);
+        alert('İşlem sırasında hata oluştu.');
+    }
+  };
+
+  const handleEdit = (product: Product) => {
+      setFormData({
+          name: product.name,
+          sku: product.sku || '',
+          barcode: product.barcode || '',
+          category: product.category || '',
+          sale_price: product.sale_price,
+          purchase_price: product.purchase_price || 0,
+          stock: product.stock || 0,
+          min_stock: product.min_stock || 0,
+          tax_rate: product.tax_rate || 18,
+      });
+      setEditingId(product.id);
+      setShowForm(true);
+      // Formu görebilmek için yukarı kaydır
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDelete = async (id: string) => {
+      if (!company || !confirm('Bu ürünü silmek istediğinize emin misiniz?')) return;
+      try {
+          await deleteProduct(company.id, id);
+          fetchProducts(true); // Cache'i de güncellemek için
+      } catch (error) {
+          console.error(error);
+          alert('Silinirken hata oluştu.');
+      }
+  };
+
+  const handleCancelEdit = () => {
+      setShowForm(false);
+      setEditingId(null);
       setFormData({
         name: '',
         sku: '',
@@ -181,9 +245,6 @@ export default function ProductsPage() {
         min_stock: 0,
         tax_rate: 18,
       });
-      setShowForm(false);
-      fetchProducts();
-    }
   };
 
   const filteredProducts = products.filter((p) =>
@@ -225,18 +286,24 @@ export default function ProductsPage() {
             XML İçe Aktar
             </button>
             <button
-            onClick={() => setShowForm(!showForm)}
+            onClick={handleCancelEdit}
             className="flex-1 md:flex-none items-center justify-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors flex whitespace-nowrap"
             >
-            <Plus className="w-5 h-5" />
-            Ürün Ekle
+            <Plus className={`w-5 h-5 ${showForm ? 'rotate-45' : ''} transition-transform`} />
+            {showForm ? 'İptal' : 'Ürün Ekle'}
             </button>
         </div>
       </div>
 
       {showForm && (
         <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6 mb-6">
-          <form onSubmit={handleAddProduct} className="space-y-4">
+          <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold text-slate-900">{editingId ? 'Ürün Düzenle' : 'Yeni Ürün Ekle'}</h2>
+              <button onClick={handleCancelEdit} className="text-slate-500 hover:text-slate-700">
+                  <X className="w-5 h-5" />
+              </button>
+          </div>
+          <form onSubmit={handleFormSubmit} className="space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               <input
                 type="text"
@@ -290,7 +357,7 @@ export default function ProductsPage() {
               type="submit"
               className="w-full bg-emerald-600 text-white py-2 rounded-lg hover:bg-emerald-700 transition-colors"
             >
-              Ürün Oluştur
+              {editingId ? 'Güncelle' : 'Ürün Oluştur'}
             </button>
           </form>
         </div>
@@ -349,9 +416,26 @@ export default function ProductsPage() {
         </div>
 
         {loading ? (
-          <p className="text-slate-500">Yükleniyor...</p>
+           <div className="p-6 space-y-4">
+              {[1,2,3,4,5].map(i => (
+                  <div key={i} className="flex items-center gap-4 animate-pulse">
+                      <div className="w-12 h-12 bg-slate-200 rounded"></div>
+                      <div className="flex-1 space-y-2">
+                          <div className="h-4 bg-slate-200 rounded w-1/3"></div>
+                          <div className="h-3 bg-slate-200 rounded w-1/4"></div>
+                      </div>
+                      <div className="w-20 h-8 bg-slate-200 rounded"></div>
+                  </div>
+              ))}
+           </div>
         ) : filteredProducts.length === 0 ? (
-          <p className="text-slate-500">Ürün bulunamadı</p>
+           <div className="flex flex-col items-center justify-center py-12 text-slate-500">
+               <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+                   <Search className="w-8 h-8 text-slate-300" />
+               </div>
+               <h3 className="text-lg font-medium text-slate-900">Ürün Bulunamadı</h3>
+               <p className="text-sm">Arama kriterlerinizi değiştirin veya yeni ürün ekleyin.</p>
+           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -401,9 +485,22 @@ export default function ProductsPage() {
                         : '-'}
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <button className="p-1 hover:bg-slate-200 rounded text-slate-600 hover:text-slate-900">
-                        <Edit2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex justify-center items-center gap-2">
+                          <button 
+                            onClick={() => handleEdit(product)}
+                            className="p-1 hover:bg-slate-200 rounded text-slate-600 hover:text-slate-900"
+                            title="Düzenle"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button 
+                            onClick={() => handleDelete(product.id)}
+                            className="p-1 hover:bg-red-50 rounded text-red-500 hover:text-red-700"
+                            title="Sil"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

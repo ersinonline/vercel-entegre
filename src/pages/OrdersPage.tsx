@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Plus, Trash2, TrendingUp, Printer, Eye, X, CreditCard, ShoppingBag, Calendar, Filter, DollarSign } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   listSales,
   deleteSale,
@@ -12,7 +12,14 @@ import {
 export default function OrdersPage() {
   const { company } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'marketplace' | 'pos'>('marketplace');
+  
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'pos') setActiveTab('pos');
+    else if (tab === 'marketplace') setActiveTab('marketplace');
+  }, [searchParams]);
   
   const [allOrders, setAllOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,11 +36,20 @@ export default function OrdersPage() {
 
   const fetchOrders = async () => {
     if (!company) return;
-    const data = await listSales(company.id);
-    // Sort by date desc
-    data.sort((a, b) => ((b as any).createdAt?.seconds || 0) - ((a as any).createdAt?.seconds || 0));
-    setAllOrders(data);
-    setLoading(false);
+    try {
+      const data = await listSales(company.id);
+      // Sort by date desc
+      data.sort((a: any, b: any) => {
+        const dateA = a.date ? new Date(a.date).getTime() : (a.createdAt?.seconds * 1000 || 0);
+        const dateB = b.date ? new Date(b.date).getTime() : (b.createdAt?.seconds * 1000 || 0);
+        return dateB - dateA;
+      });
+      setAllOrders(data);
+    } catch (error) {
+      console.error('Error fetching orders:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDeleteOrder = async (id: string) => {
@@ -61,6 +77,12 @@ export default function OrdersPage() {
     if (!printWindow) return;
 
     const isPos = order.sale_type === 'pos';
+    const productItems = (items && items.length > 0) ? items : (order.items || []);
+    const totalCost = productItems.reduce((acc: number, it: any) => acc + ((it.unit_cost || 0) * (it.quantity || 0)), 0);
+    const subtotal = order.subtotal || order.total_amount || 0;
+    const commission = order.commission_amount || 0;
+    const shipping = order.shipping_cost || 0;
+    const netProfit = (typeof order.profit === 'number') ? order.profit : (subtotal - totalCost - commission - shipping);
 
     const html = `
       <html>
@@ -68,27 +90,28 @@ export default function OrdersPage() {
           <title>${isPos ? 'Fiş' : 'Sipariş'} #${order.order_number || order.id.slice(0, 8)}</title>
           <style>
             @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-            body { font-family: 'Inter', sans-serif; padding: 40px; color: #1f2937; }
-            .header { border-bottom: 2px solid #f3f4f6; padding-bottom: 20px; margin-bottom: 30px; }
-            .title { font-size: 24px; font-weight: 800; color: #111827; }
-            .meta { margin-top: 10px; color: #6b7280; font-size: 14px; }
-            table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
-            th { text-align: left; border-bottom: 1px solid #e5e7eb; padding: 12px; background: #f9fafb; font-size: 12px; uppercase; color: #6b7280; }
-            td { border-bottom: 1px solid #f3f4f6; padding: 12px; font-size: 14px; }
-            .totals { float: right; width: 300px; background: #f9fafb; padding: 20px; border-radius: 8px; }
-            .total-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
-            .grand-total { font-weight: 800; font-size: 18px; border-top: 2px solid #e5e7eb; padding-top: 10px; margin-top: 10px; color: #111827; }
-            .badge { background: #f3f4f6; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+            body { font-family: 'Inter', sans-serif; padding: 24px; color: #0f172a; background: #ffffff; }
+            .header { border-bottom: 1px solid #e5e7eb; padding-bottom: 12px; margin-bottom: 16px; }
+            .title { font-size: 18px; font-weight: 700; color: #0f172a; }
+            .meta { margin-top: 4px; color: #475569; font-size: 12px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+            th { text-align: left; border-bottom: 1px solid #e5e7eb; padding: 8px; background: #f8fafc; font-size: 12px; color: #475569; }
+            td { border-bottom: 1px solid #f1f5f9; padding: 8px; font-size: 12px; color: #0f172a; }
+            .totals { margin-top: 14px; width: 100%; max-width: 360px; background: #f8fafc; padding: 12px; border-radius: 6px; border: 1px solid #e5e7eb; }
+            .total-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 12px; }
+            .neg { color: #ef4444; }
+            .pos { color: #10b981; }
+            .grand-total { font-weight: 700; font-size: 14px; border-top: 1px solid #e5e7eb; padding-top: 8px; margin-top: 6px; color: #0f172a; }
           </style>
         </head>
         <body>
           <div class="header">
             <div style="display: flex; justify-content: space-between; align-items: start;">
               <div>
-                <div class="title">${isPos ? 'SATIŞ FİŞİ' : 'SİPARİŞ DETAYI'}</div>
+                <div class="title">${isPos ? 'Satış Fişi' : 'Sipariş Detayı'}</div>
                 <div class="meta">
                   <p><strong>Müşteri:</strong> ${order.customer_name || 'Perakende Müşteri'}</p>
-                  ${!isPos ? `<p><strong>Pazaryeri:</strong> <span class="badge">${order.marketplace}</span></p>` : ''}
+                  ${!isPos ? `<p><strong>Pazaryeri:</strong> ${order.marketplace || 'Trendyol'}</p>` : ''}
                 </div>
               </div>
               <div style="text-align: right;">
@@ -102,19 +125,19 @@ export default function OrdersPage() {
             <thead>
               <tr>
                 <th>Ürün</th>
-                <th>SKU</th>
                 <th>Adet</th>
                 <th>Birim Fiyat</th>
+                <th>Alış</th>
                 <th>Toplam</th>
               </tr>
             </thead>
             <tbody>
-              ${items.map((item: any) => `
+              ${productItems.map((item: any) => `
                 <tr>
                   <td>${item.product_name}</td>
-                  <td>${item.sku || '-'}</td>
                   <td>${item.quantity}</td>
                   <td>₺${item.unit_price.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  <td>₺${(item.unit_cost || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                   <td>₺${(item.quantity * item.unit_price).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 </tr>
               `).join('')}
@@ -123,22 +146,26 @@ export default function OrdersPage() {
 
           <div class="totals">
             <div class="total-row">
-              <span>Ara Toplam:</span>
-              <span>₺${(order.subtotal || order.total_amount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span>Ara Toplam</span>
+              <span>₺${subtotal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>
-            ${order.shipping_cost > 0 ? `
+            <div class="total-row">
+              <span>Ürün Alış</span>
+              <span class="neg">-₺${totalCost.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            </div>
+            ${shipping > 0 ? `
             <div class="total-row" style="color: #ef4444;">
               <span>Kargo:</span>
-              <span>-₺${order.shipping_cost.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span>-₺${shipping.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>` : ''}
-            ${order.commission_amount > 0 ? `
+            ${commission > 0 ? `
             <div class="total-row" style="color: #ef4444;">
               <span>Komisyon:</span>
-              <span>-₺${order.commission_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span>-₺${commission.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>` : ''}
             <div class="total-row grand-total">
-              <span>Toplam:</span>
-              <span>₺${(order.total_amount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span>Net Kâr</span>
+              <span class="${netProfit >= 0 ? 'pos' : 'neg'}">₺${netProfit.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>
           </div>
         </body>
@@ -156,13 +183,30 @@ export default function OrdersPage() {
   const filterOrders = () => {
     let filtered = allOrders.filter(order => {
       // Tab Filter
-      if (activeTab === 'marketplace' && order.sale_type !== 'marketplace') return false;
-      if (activeTab === 'pos' && order.sale_type !== 'pos') return false;
+      if (activeTab === 'marketplace') {
+          // Show only marketplace orders
+          // A marketplace order is one where platform is trendyol/hepsiburada OR sale_type is 'marketplace'
+          if (order.platform === 'trendyol' || order.platform === 'hepsiburada' || order.platform === 'pazarama' || order.sale_type === 'marketplace') {
+              // Pass
+          } else {
+              return false;
+          }
+      }
+      
+      if (activeTab === 'pos') {
+          // Show only POS orders
+          // A POS order is one where platform is not set or sale_type is 'pos'
+          if (!order.platform && (!order.sale_type || order.sale_type === 'pos')) {
+              // Pass
+          } else {
+              return false;
+          }
+      }
       
       // Date Filter
       if (dateFilter === 'all') return true;
       
-      const date = new Date((order as any).createdAt?.seconds * 1000);
+      const date = new Date(order.date || ((order as any).createdAt?.seconds * 1000));
       const now = new Date();
       
       if (dateFilter === 'today') {
@@ -189,10 +233,20 @@ export default function OrdersPage() {
   // Summary Stats
   const stats = displayedOrders.reduce((acc, order) => {
     acc.totalSales += order.total_amount || 0;
-    acc.totalProfit += order.profit || 0;
+    // Calculate profit dynamically if not stored
+    // Profit = Total - Cost. Since we don't have items here easily without fetching subcollections for all orders,
+    // we might rely on 'profit' field if it exists, or just show Revenue.
+    // Ideally, we should store 'profit' or 'total_cost' on the sale document itself during creation.
+    
+    // For now, let's assume profit is stored or default to 0 to avoid NaN
+    acc.totalProfit += order.profit || 0; 
+    
     acc.count += 1;
     return acc;
   }, { totalSales: 0, totalProfit: 0, count: 0 });
+
+  const itemsToShow = selectedOrderItems.length > 0 ? selectedOrderItems : (selectedOrder?.items || []);
+  const totalCostCalc = itemsToShow.reduce((acc: number, it: any) => acc + ((it.unit_cost || 0) * (it.quantity || 0)), 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
@@ -307,15 +361,16 @@ export default function OrdersPage() {
               <div className="flex justify-between items-start">
                 <div className="flex-1">
                   <div className="flex items-center gap-3 mb-3">
-                    {activeTab === 'marketplace' ? (
-                        <span className={`px-2.5 py-1 text-xs rounded-full font-semibold border ${
-                            order.marketplace === 'Trendyol' ? 'bg-orange-50 text-orange-700 border-orange-200' :
-                            order.marketplace === 'Hepsiburada' ? 'bg-orange-50 text-orange-800 border-orange-200' : 
-                            'bg-slate-100 text-slate-700 border-slate-200'
-                        }`}>
-                            {order.marketplace}
-                        </span>
-                    ) : (
+                  {activeTab === 'marketplace' ? (
+                      <span className={`px-2.5 py-1 text-xs rounded-full font-semibold border ${
+                             (order.platform === 'trendyol' || order.marketplace === 'Trendyol') ? 'bg-orange-50 text-orange-700 border-orange-200' :
+                             (order.platform === 'hepsiburada' || order.marketplace === 'Hepsiburada') ? 'bg-orange-50 text-orange-800 border-orange-200' :
+                             (order.platform === 'pazarama' || order.marketplace === 'Pazarama') ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                             'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}>
+                             {order.marketplace || (order.platform === 'trendyol' ? 'Trendyol' : order.platform === 'hepsiburada' ? 'Hepsiburada' : order.platform === 'pazarama' ? 'Pazarama' : 'Pazaryeri')}
+                      </span>
+                  ) : (
                         <span className="px-2.5 py-1 text-xs rounded-full font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             POS / Kasa
                         </span>
@@ -441,9 +496,24 @@ export default function OrdersPage() {
                                         <span>-{formatPrice(selectedOrder.shipping_cost)}</span>
                                     </div>
                                 )}
+                                {itemsToShow.length > 0 && (
+                                    <div className="flex justify-between text-sm text-red-600">
+                                        <span>Ürün Alış</span>
+                                        <span>-{formatPrice(totalCostCalc)}</span>
+                                    </div>
+                                )}
                                 <div className="border-t border-slate-200 pt-3 flex justify-between items-center">
                                     <span className="text-sm font-medium text-slate-900">Net Kâr</span>
-                                    <span className="font-bold text-emerald-600 text-lg">{formatPrice(selectedOrder.profit)}</span>
+                                    <span className="font-bold text-emerald-600 text-lg">
+                                        {formatPrice(
+                                            typeof selectedOrder.profit === 'number'
+                                                ? selectedOrder.profit
+                                                : (selectedOrder.total_amount - 
+                                                    (itemsToShow.reduce((acc: number, item: any) => acc + (item.unit_cost || 0) * item.quantity, 0)) -
+                                                    (selectedOrder.commission_amount || 0) -
+                                                    (selectedOrder.shipping_cost || 0))
+                                        )}
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -461,7 +531,7 @@ export default function OrdersPage() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {selectedOrderItems.map((item, idx) => (
+                                {itemsToShow.map((item: any, idx: number) => (
                                     <tr key={idx} className="hover:bg-slate-50/50">
                                         <td className="px-5 py-4 font-medium text-slate-900">
                                             {item.product_name}

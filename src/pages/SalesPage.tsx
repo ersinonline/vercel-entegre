@@ -3,7 +3,8 @@ import POSPage from './POSPage';
 import OrdersPage from './OrdersPage';
 import InvoicesPage from './InvoicesPage';
 import ReturnsPage from './ReturnsPage';
-import { ShoppingCart, Package, FileText, RotateCcw } from 'lucide-react';
+import MarketplaceOrdersPage from './MarketplaceOrdersPage';
+import { ShoppingCart, Package, FileText, RotateCcw, Globe } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 export default function SalesPage() {
@@ -34,6 +35,17 @@ export default function SalesPage() {
         >
           <ShoppingCart className="w-4 h-4" />
           Kasa
+        </button>
+        <button
+          onClick={() => handleTabChange('marketplace')}
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-md font-medium text-sm transition-all whitespace-nowrap ${
+            activeTab === 'marketplace'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Globe className="w-4 h-4" />
+          Pazaryeri
         </button>
         <button
           onClick={() => handleTabChange('orders')}
@@ -73,6 +85,7 @@ export default function SalesPage() {
       {/* Content */}
       <div className="bg-slate-50 rounded-xl min-h-[600px]">
         {activeTab === 'pos' && <POSPage />}
+        {activeTab === 'marketplace' && <MarketplaceOrdersPage />}
         {activeTab === 'orders' && <OrdersPage />}
         {activeTab === 'invoices' && <InvoicesPage />}
         {activeTab === 'returns' && <ReturnsPage />}

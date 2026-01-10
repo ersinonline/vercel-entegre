@@ -99,7 +99,29 @@ export default function DashboardPage() {
   }, [company]);
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Yükleniyor...</div>;
+    return (
+        <div className="max-w-7xl mx-auto px-4 py-8">
+            <div className="mb-8 animate-pulse">
+                <div className="h-8 bg-slate-200 rounded w-1/4 mb-2"></div>
+                <div className="h-4 bg-slate-200 rounded w-1/3"></div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                {[1,2,3,4].map(i => (
+                    <div key={i} className="bg-white p-6 rounded-xl border border-slate-200 h-32 animate-pulse">
+                        <div className="flex justify-between">
+                            <div className="w-1/2 h-4 bg-slate-200 rounded"></div>
+                            <div className="w-8 h-8 bg-slate-200 rounded"></div>
+                        </div>
+                        <div className="w-3/4 h-8 bg-slate-200 rounded mt-4"></div>
+                    </div>
+                ))}
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                 <div className="lg:col-span-2 h-64 bg-slate-100 rounded-xl animate-pulse"></div>
+                 <div className="h-64 bg-slate-100 rounded-xl animate-pulse"></div>
+            </div>
+        </div>
+    );
   }
 
   return (

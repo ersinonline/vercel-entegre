@@ -70,6 +70,8 @@ export default function CustomersPage() {
     });
     setEditingId(customer.id);
     setShowForm(true);
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleDelete = async (id: string) => {
@@ -219,9 +221,31 @@ export default function CustomersPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">Yükleniyor...</td></tr>
+                <tr>
+                    <td colSpan={4} className="px-4 py-8">
+                        <div className="flex flex-col gap-4">
+                             {[1,2,3].map(i => (
+                                 <div key={i} className="flex items-center gap-4 animate-pulse">
+                                     <div className="w-10 h-10 rounded-full bg-slate-200"></div>
+                                     <div className="flex-1 space-y-2">
+                                         <div className="h-4 bg-slate-200 rounded w-1/4"></div>
+                                         <div className="h-3 bg-slate-200 rounded w-1/3"></div>
+                                     </div>
+                                 </div>
+                             ))}
+                        </div>
+                    </td>
+                </tr>
               ) : filteredCustomers.length === 0 ? (
-                <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">Kayıt bulunamadı.</td></tr>
+                <tr>
+                    <td colSpan={4} className="px-4 py-12 text-center text-slate-500">
+                        <div className="flex flex-col items-center justify-center">
+                            <User className="w-12 h-12 text-slate-300 mb-2" />
+                            <p className="font-medium">Müşteri Bulunamadı</p>
+                            <p className="text-sm text-slate-400">Aradığınız kriterlere uygun müşteri yok veya listeniz boş.</p>
+                        </div>
+                    </td>
+                </tr>
               ) : (
                 filteredCustomers.map((customer) => (
                   <tr key={customer.id} className="hover:bg-slate-50">

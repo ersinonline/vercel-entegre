@@ -2,7 +2,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   BarChart3, Package, ShoppingCart, DollarSign,
-  LogOut, Users, Printer
+  LogOut, Users, Printer, Settings
 } from 'lucide-react';
 
 export default function Navbar() {
@@ -25,6 +25,7 @@ export default function Navbar() {
     { path: '/financials', label: 'Finans', icon: DollarSign },
     { path: '/customers', label: 'Müşteriler', icon: Users },
     { path: '/barcode', label: 'Barkod', icon: Printer },
+    { path: '/settings', label: 'Ayarlar', icon: Settings },
   ];
 
   return (

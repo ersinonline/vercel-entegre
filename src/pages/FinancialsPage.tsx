@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { 
   Plus, Trash2, ArrowDown, ArrowUp, DollarSign, CreditCard, 
-  ArrowRightLeft, AlertCircle, CheckCircle2, Building2, Wallet, Calendar
+  ArrowRightLeft, AlertCircle, CheckCircle2, Building2, Wallet, Calendar, Eye, X, Printer
 } from 'lucide-react';
 import {
   listExpenses,
@@ -19,7 +19,9 @@ import {
   insertBankTransaction,
   deleteBankTransaction,
   updateExpense,
-  updateIncome
+  updateIncome,
+  getSale,
+  listSaleItems
 } from '../lib/firestoreRepo';
 
 const EXPENSE_CATEGORIES = ['Kira', 'Kargo', 'Reklam', 'Muhasebe', 'Ürün Alımı', 'Elektrik', 'Su', 'İnternet', 'Personel', 'Vergi', 'Diğer'];
@@ -35,6 +37,11 @@ export default function FinancialsPage() {
   const [incomes, setIncomes] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]); // Bank transactions
+
+  // Preview State
+  const [previewSale, setPreviewSale] = useState<any>(null);
+  const [previewItems, setPreviewItems] = useState<any[]>([]);
+  const [showPreview, setShowPreview] = useState(false);
 
   // Transactions Tab State
   const [txnType, setTxnType] = useState<'income' | 'expense'>('expense');
@@ -68,7 +75,7 @@ export default function FinancialsPage() {
   });
 
   useEffect(() => {
-    fetchAllData();
+    fetchFinancials();
   }, [company]);
 
   useEffect(() => {
@@ -83,24 +90,107 @@ export default function FinancialsPage() {
     }
   }, [selectedAccount]);
 
-  const fetchAllData = async () => {
+  const fetchFinancials = async () => {
     if (!company) return;
     setLoading(true);
-    const [exp, inc, acc] = await Promise.all([
-      listExpenses(company.id),
-      listIncomes(company.id),
-      listBankAccounts(company.id),
-    ]);
-    setExpenses(exp);
-    setIncomes(inc);
-    setBankAccounts(acc);
-    setLoading(false);
+    try {
+        const [inc, exp, accs, txns] = await Promise.all([
+            listIncomes(company.id),
+            listExpenses(company.id),
+            listBankAccounts(company.id),
+            listBankTransactions(company.id)
+        ]);
+        setIncomes(inc);
+        setExpenses(exp);
+        setBankAccounts(accs);
+        setTransactions(txns);
+    } catch (error) {
+        console.error("Error fetching financials:", error);
+    } finally {
+        setLoading(false);
+    }
   };
 
   const fetchBankTransactions = async (accountId: string) => {
     if (!company) return;
     const data = await listBankTransactions(company.id, accountId);
     setTransactions(data || []);
+  };
+
+  const handlePreviewSale = async (saleId: string) => {
+    if (!company) return;
+    try {
+      const sale = await getSale(company.id, saleId);
+      const items = await listSaleItems(company.id, saleId);
+      if (sale) {
+        setPreviewSale(sale);
+        setPreviewItems(items);
+        setShowPreview(true);
+      } else {
+        alert('Satış kaydı bulunamadı.');
+      }
+    } catch (error) {
+      console.error('Error fetching sale details:', error);
+      alert('Detaylar alınırken hata oluştu.');
+    }
+  };
+
+  const generateReceiptHtml = (sale: any, items: any[]) => {
+    return `
+      <html>
+        <head>
+          <title>Fiş #${sale.id?.slice(0, 8) || ''}</title>
+          <style>
+            body { font-family: 'Courier New', monospace; padding: 20px; width: 300px; margin: 0 auto; }
+            .center { text-align: center; }
+            .line { border-bottom: 1px dashed #000; margin: 10px 0; }
+            .item { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 12px; }
+            .total { display: flex; justify-content: space-between; font-weight: bold; font-size: 14px; margin-top: 10px; }
+            .footer { font-size: 10px; text-align: center; margin-top: 20px; }
+          </style>
+        </head>
+        <body>
+          <div class="center">
+            <h3>${company?.name || 'SATIŞ FATURASI'}</h3>
+            <p style="font-size: 10px;">E-ARŞİV FATURA</p>
+            <p>${new Date(sale.date || sale.createdAt?.seconds * 1000 || Date.now()).toLocaleString('tr-TR')}</p>
+          </div>
+          <div class="line"></div>
+          <div style="font-size: 12px; margin-bottom: 10px;">
+            <p><strong>Müşteri:</strong> ${sale.customer_name || 'Perakende Müşteri'}</p>
+            <p><strong>Sipariş No:</strong> #${sale.order_number || sale.id.slice(0,6)}</p>
+          </div>
+          <div class="line"></div>
+          ${items.map((item: any) => `
+            <div class="item">
+              <span>${item.product_name} x${item.quantity}</span>
+              <span>₺${(item.total_price || item.unit_price * item.quantity).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            </div>
+          `).join('')}
+          <div class="line"></div>
+          <div class="total">
+            <span>TOPLAM</span>
+            <span>₺${(sale.total_amount || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          </div>
+          <div class="footer">
+            <p>Ödeme: ${sale.payment_method === 'card' ? `Kart` : 'Nakit'}</p>
+            <p>Teşekkür ederiz!</p>
+          </div>
+        </body>
+      </html>
+    `;
+  };
+
+  const handlePrintReceipt = () => {
+      if (!previewSale) return;
+      const printWindow = window.open('', '_blank');
+      if (!printWindow) return;
+  
+      const html = generateReceiptHtml(previewSale, previewItems);
+  
+      printWindow.document.write(html);
+      printWindow.document.close();
+      printWindow.print();
   };
 
   // --- Transactions Logic ---
@@ -148,7 +238,7 @@ export default function FinancialsPage() {
         description: '',
         bankAccountId: '',
       });
-      fetchAllData();
+      fetchFinancials();
     } catch (error) {
       console.error('Error adding transaction:', error);
     }
@@ -165,7 +255,7 @@ export default function FinancialsPage() {
         await updateIncome(company.id, item.id, { bank_account_id: accountId });
         await updateAccountBalance(accountId, item.amount);
       }
-      fetchAllData();
+      fetchFinancials();
     } catch (error) {
       console.error('Error assigning account:', error);
     }
@@ -199,7 +289,7 @@ export default function FinancialsPage() {
     } else {
       await deleteIncome(company.id, id);
     }
-    fetchAllData();
+    fetchFinancials();
   };
 
   // --- Accounts Logic ---
@@ -220,7 +310,7 @@ export default function FinancialsPage() {
 
       setShowAccountForm(false);
       setAccountFormData({ bankName: '', iban: '', accountName: '', openingBalance: 0 });
-      fetchAllData();
+      fetchFinancials();
     } catch (error) {
       console.error('Error adding account:', error);
     }
@@ -231,11 +321,18 @@ export default function FinancialsPage() {
     if (!company) return;
     await deleteBankAccount(company.id, id);
     if (selectedAccount === id) setSelectedAccount('');
-    fetchAllData();
+    fetchFinancials();
   };
 
   // --- Helpers ---
   const formatPrice = (price: number) => `₺${(price || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const normalizeISODate = (raw: any): string | null => {
+    if (!raw) return null;
+    if (typeof raw === 'string') return raw;
+    if (raw?.seconds) return new Date(raw.seconds * 1000).toISOString().split('T')[0];
+    if (raw instanceof Date) return raw.toISOString().split('T')[0];
+    return null;
+  };
 
   // --- Filtering ---
   const allTransactions = [
@@ -244,8 +341,16 @@ export default function FinancialsPage() {
   ].sort((a, b) => new Date(b.date || b.expense_date || b.income_date).getTime() - new Date(a.date || a.expense_date || a.income_date).getTime());
 
   const filteredTransactions = allTransactions.filter(t => {
-    const date = t.date || t.expense_date || t.income_date;
-    const inDateRange = date >= dateFrom && date <= dateTo;
+    const rawDate = t.date || t.expense_date || t.income_date;
+    let normalized = rawDate as any;
+    if (normalized && typeof normalized !== 'string') {
+      if (normalized?.seconds) {
+        normalized = new Date(normalized.seconds * 1000).toISOString().split('T')[0];
+      } else if (normalized instanceof Date) {
+        normalized = normalized.toISOString().split('T')[0];
+      }
+    }
+    const inDateRange = normalized >= dateFrom && normalized <= dateTo;
     
     if (!inDateRange) return false;
 
@@ -399,7 +504,12 @@ export default function FinancialsPage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-slate-900">{item.category}</span>
-                          <span className="text-xs text-slate-400">• {new Date(item.date || item.expense_date || item.income_date).toLocaleDateString('tr-TR')}</span>
+                          <span className="text-xs text-slate-400">
+                            • {(() => {
+                                  const iso = normalizeISODate(item.date || item.expense_date || item.income_date);
+                                  return iso ? new Date(iso).toLocaleDateString('tr-TR') : '-';
+                                })()}
+                          </span>
                         </div>
                         <p className="text-sm text-slate-500">{item.description || 'Açıklama yok'}</p>
                         {!item.bank_account_id && (
@@ -435,18 +545,69 @@ export default function FinancialsPage() {
                           </select>
                         )}
                       </div>
-                      <button 
-                        onClick={() => handleDeleteTxn(item.id, item.type)}
-                        className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      
+                      <div className="flex items-center gap-1">
+                          {item.sale_id && (
+                              <button 
+                                onClick={() => handlePreviewSale(item.sale_id)}
+                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                title="İşlem Detayı (Fiş)"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                          )}
+                          <button 
+                            onClick={() => handleDeleteTxn(item.id, item.type)}
+                            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                            title="Sil"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Preview Modal */}
+      {showPreview && previewSale && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg p-0 w-full max-w-md h-[80vh] flex flex-col overflow-hidden relative shadow-2xl">
+                <div className="flex justify-between items-center p-4 border-b bg-white">
+                    <h3 className="font-bold text-slate-900">İşlem Detayı</h3>
+                    <button onClick={() => setShowPreview(false)} className="p-1 hover:bg-slate-100 rounded-full text-slate-500">
+                        <X className="w-6 h-6" />
+                    </button>
+                </div>
+                <div className="flex-1 bg-slate-500/10 p-4 overflow-hidden flex justify-center items-start">
+                    <div className="bg-white shadow-lg w-[320px] h-full overflow-hidden">
+                        <iframe 
+                            srcDoc={generateReceiptHtml(previewSale, previewItems)}
+                            className="w-full h-full border-0"
+                            title="Receipt Preview"
+                        />
+                    </div>
+                </div>
+                <div className="p-4 border-t bg-white flex gap-3">
+                        <button 
+                        onClick={() => setShowPreview(false)}
+                        className="flex-1 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                    >
+                        Kapat
+                    </button>
+                    <button 
+                        onClick={handlePrintReceipt}
+                        className="flex-1 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 flex items-center justify-center gap-2 font-bold"
+                    >
+                        <Printer className="w-4 h-4" />
+                        Yazdır
+                    </button>
+                </div>
+            </div>
         </div>
       )}
 
