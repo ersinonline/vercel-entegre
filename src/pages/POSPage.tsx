@@ -198,6 +198,23 @@ export default function POSPage() {
   // Camera Scanner Logic
   const lastScannedRef = useRef<string | null>(null);
   const lastScanTimeRef = useRef<number>(0);
+  // Add a ref to control toast/alert visibility or timer
+  const notificationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Simple Toast State (Local for POS Page)
+  const [scanNotification, setScanNotification] = useState<{message: string, type: 'success' | 'error'} | null>(null);
+
+  useEffect(() => {
+      if (scanNotification) {
+          if (notificationTimeoutRef.current) clearTimeout(notificationTimeoutRef.current);
+          notificationTimeoutRef.current = setTimeout(() => {
+              setScanNotification(null);
+          }, 3000);
+      }
+      return () => {
+          if (notificationTimeoutRef.current) clearTimeout(notificationTimeoutRef.current);
+      };
+  }, [scanNotification]);
 
   useEffect(() => {
     if (showScanner && !scannerRef.current) {
@@ -207,7 +224,7 @@ export default function POSPage() {
                 "reader",
                 { 
                     fps: 10, 
-                    qrbox: { width: 250, height: 250 },
+                    qrbox: { width: 250, height: 150 }, // Height reduced for barcode shape (landscape)
                     aspectRatio: 1.0,
                     showTorchButtonIfSupported: true,
                     formatsToSupport: [
@@ -245,15 +262,17 @@ export default function POSPage() {
                         const existing = prevItems.find((item) => item.product_id === product.id);
                         if (existing) {
                             if (existing.quantity >= (product.stock || 0)) {
-                                alert('Stok yetersiz: ' + product.name);
+                                setScanNotification({ message: `Stok Yetersiz: ${product.name}`, type: 'error' });
                                 return prevItems;
                             }
+                            setScanNotification({ message: `Sepette Güncellendi: ${product.name}`, type: 'success' });
                             return prevItems.map((item) =>
                                 item.product_id === product.id
                                     ? { ...item, quantity: item.quantity + 1 }
                                     : item
                             );
                         } else {
+                            setScanNotification({ message: `Eklendi: ${product.name}`, type: 'success' });
                             return [
                                 ...prevItems,
                                 {
@@ -267,13 +286,8 @@ export default function POSPage() {
                             ];
                         }
                     });
-                    
-                    // Görsel/Sesli geri bildirim (Alert yerine)
-                    // Toast ekleyebiliriz ama şimdilik alert kullanıyorsak bile
-                    // scanner'ı durdurup devam ettirmek mantıklı olabilir.
-                    // alert(`Eklendi: ${product.name}`); // Alert bloğu loop'a sokabilir.
                 } else {
-                    // alert('Ürün bulunamadı: ' + decodedText);
+                    setScanNotification({ message: `Ürün Bulunamadı: ${decodedText}`, type: 'error' });
                     console.warn('Ürün bulunamadı:', decodedText);
                 }
             }, (errorMessage) => {
@@ -944,6 +958,18 @@ export default function POSPage() {
                 <X className="w-5 h-5 text-slate-600" />
             </button>
             <h3 className="text-lg font-bold text-slate-900 mb-4 text-center">Barkod Tara</h3>
+            
+            {/* Notification Toast */}
+            {scanNotification && (
+                <div className={`absolute top-16 left-4 right-4 z-20 p-3 rounded-lg shadow-lg text-center font-medium text-sm animate-in fade-in slide-in-from-top-4 ${
+                    scanNotification.type === 'success' 
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
+                    : 'bg-red-100 text-red-800 border border-red-200'
+                }`}>
+                    {scanNotification.message}
+                </div>
+            )}
+
             <div className="flex-1 overflow-hidden bg-slate-100 rounded-lg relative">
                 <div id="reader" className="w-full h-full"></div>
             </div>
