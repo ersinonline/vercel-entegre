@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "proxy": "node server/proxy.cjs",
+    "dev:all": "node -e \"require('child_process').spawn('npm', ['run', 'dev'], { stdio: 'inherit', shell: true }); require('child_process').spawn('npm', ['run', 'proxy'], { stdio: 'inherit', shell: true });\"",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
