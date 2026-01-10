@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Trash2, ShoppingCart, Star, Printer, CreditCard, UserPlus, Search, Camera, X } from 'lucide-react';
 import { Product } from '../types';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
-import { Html5QrcodeScanner } from 'html5-qrcode';
+import { Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { getCachedProducts, cacheProducts } from '../lib/productCache';
 import {
   listProducts,
@@ -205,7 +205,22 @@ export default function POSPage() {
         setTimeout(() => {
             const scanner = new Html5QrcodeScanner(
                 "reader",
-                { fps: 10, qrbox: { width: 250, height: 250 } },
+                { 
+                    fps: 10, 
+                    qrbox: { width: 250, height: 250 },
+                    aspectRatio: 1.0,
+                    showTorchButtonIfSupported: true,
+                    formatsToSupport: [
+                        Html5QrcodeSupportedFormats.QR_CODE,
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8,
+                        Html5QrcodeSupportedFormats.CODE_128,
+                        Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.UPC_A,
+                        Html5QrcodeSupportedFormats.UPC_E,
+                        Html5QrcodeSupportedFormats.CODABAR
+                    ]
+                },
                 /* verbose= */ false
             );
             
