@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { listProducts } from '../lib/firestoreRepo';
-import { Search, Printer, Tag } from 'lucide-react';
+import { Search, Printer, Tag, X } from 'lucide-react';
 
 export default function BarcodePage() {
   const { company } = useAuth();
@@ -9,6 +9,7 @@ export default function BarcodePage() {
   const [search, setSearch] = useState('');
   const [selectedProducts, setSelectedProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   useEffect(() => {
     const fetch = async () => {
@@ -28,18 +29,18 @@ export default function BarcodePage() {
     }
   };
 
-  const handlePrint = () => {
-    if (selectedProducts.length === 0) return;
-    
-    // Create a new window for printing
-    const printWindow = window.open('', '', 'width=800,height=600');
-    if (!printWindow) return;
-
-    const html = `
+  const generateLabelHtml = () => {
+    return `
+      <!DOCTYPE html>
       <html>
         <head>
           <title>Barkod Yazdır</title>
+          <link rel="preconnect" href="https://fonts.googleapis.com">
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+          <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39:wght@400&display=swap" rel="stylesheet">
           <style>
+            @import url('https://fonts.googleapis.com/css2?family=Libre+Barcode+39:wght@400&display=swap');
+            
             @media print {
               body { margin: 0; padding: 0; }
               .label-page { 
@@ -63,10 +64,11 @@ export default function BarcodePage() {
               }
               .barcode {
                 font-family: 'Libre Barcode 39', cursive;
-                font-size: 28px;
-                margin: 2px 0;
+                font-size: 32px; /* Biraz büyütelim */
+                margin: 5px 0;
                 line-height: 1;
                 white-space: nowrap;
+                font-weight: 400;
               }
             }
             body { font-family: sans-serif; }
@@ -86,9 +88,17 @@ export default function BarcodePage() {
               flex-direction: column;
               justify-content: center;
               align-items: center;
+              background: white;
+            }
+            .barcode {
+                font-family: 'Libre Barcode 39', cursive;
+                font-size: 32px;
+                margin: 5px 0;
+                line-height: 1;
+                white-space: nowrap;
+                font-weight: 400;
             }
           </style>
-          <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39&display=swap" rel="stylesheet">
         </head>
         <body>
           <div class="label-page">
@@ -104,14 +114,22 @@ export default function BarcodePage() {
               `).join('');
             }).join('')}
           </div>
-          <script>
-            window.onload = function() { window.print(); }
-          </script>
         </body>
       </html>
     `;
+  };
+
+  const handlePrint = () => {
+    if (selectedProducts.length === 0) return;
+    
+    // Create a new window for printing
+    const printWindow = window.open('', '', 'width=800,height=600');
+    if (!printWindow) return;
+
+    const html = generateLabelHtml();
 
     printWindow.document.write(html);
+    printWindow.document.write('<script>window.onload = function() { window.print(); }</script>');
     printWindow.document.close();
   };
 
@@ -126,12 +144,12 @@ export default function BarcodePage() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
         <h1 className="text-3xl font-bold text-slate-900">Barkod & Etiket</h1>
         <button
-          onClick={handlePrint}
+          onClick={() => setIsPreviewOpen(true)}
           disabled={selectedProducts.length === 0}
           className="w-full md:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 transition-colors"
         >
-          <Printer className="w-5 h-5" />
-          Yazdır ({selectedProducts.reduce((acc, p) => acc + (p.printQty || 1), 0)})
+          <Search className="w-5 h-5" />
+          Önizle ve Yazdır ({selectedProducts.reduce((acc, p) => acc + (p.printQty || 1), 0)})
         </button>
       </div>
 
@@ -210,6 +228,45 @@ export default function BarcodePage() {
           )}
         </div>
       </div>
+      {/* Preview Modal */}
+      {isPreviewOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg w-full max-w-4xl h-[90vh] flex flex-col shadow-2xl overflow-hidden relative">
+            <div className="flex justify-between items-center p-4 border-b bg-white">
+                <h3 className="text-lg font-bold text-slate-900">Etiket Önizleme (A4)</h3>
+                <button onClick={() => setIsPreviewOpen(false)} className="p-1 hover:bg-slate-100 rounded-full text-slate-500">
+                    <X className="w-6 h-6" />
+                </button>
+            </div>
+            
+            <div className="flex-1 bg-slate-500/20 overflow-auto p-8 flex justify-center">
+                <div className="bg-white shadow-xl w-[210mm] min-h-[297mm] origin-top scale-75 md:scale-100 transition-transform">
+                     <iframe 
+                        srcDoc={generateLabelHtml()}
+                        className="w-full h-full min-h-[297mm] border-0 pointer-events-none"
+                        title="Barcode Preview"
+                    />
+                </div>
+            </div>
+
+            <div className="p-4 border-t bg-white flex justify-end gap-3">
+                <button 
+                    onClick={() => setIsPreviewOpen(false)}
+                    className="px-6 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                >
+                    Kapat
+                </button>
+                <button 
+                    onClick={handlePrint}
+                    className="px-6 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 flex items-center gap-2 font-bold"
+                >
+                    <Printer className="w-5 h-5" />
+                    Yazdır
+                </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

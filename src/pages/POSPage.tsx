@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Trash2, ShoppingCart, Star, Printer, CreditCard, UserPlus, Search, Camera, X } from 'lucide-react';
 import { Product } from '../types';
@@ -62,19 +62,56 @@ export default function POSPage() {
     total: 0,
   });
 
-  // Barkod okuyucu entegrasyonu
-  useBarcodeScanner((barcode) => {
+  // Barkod okuyucu entegrasyonu - Performance Fix
+  const handleScan = useCallback((barcode: string) => {
     console.log('Barkod okundu:', barcode);
-    const product = products.find(p => p.barcode === barcode || p.sku === barcode || p.gtin === barcode);
+    // Ürünleri bulurken sayısal/string dönüşümlerine dikkat edelim
+    const product = products.find(p => 
+      p.barcode === barcode || 
+      p.sku === barcode || 
+      p.gtin === barcode
+    );
+    
     if (product) {
-      addToCart(product);
-      // İsteğe bağlı: Sesli bildirim (beep)
+      // addToCart fonksiyonunu doğrudan burada çağırmak yerine
+      // state güncellemesini yapacak mantığı buraya alıyoruz veya
+      // addToCart'ın bağımlılıklarını kontrol ediyoruz.
+      // En güvenlisi, addToCart mantığını buraya kopyalamak veya addToCart'ı dependency olarak eklemek.
+      // Ancak addToCart cartItems'a bağlı. Bu yüzden handleScan de cartItems'a bağlı olacak.
+      setCartItems(prevItems => {
+        const existing = prevItems.find((item) => item.product_id === product.id);
+        if (existing) {
+          if (existing.quantity >= (product.stock || 0)) {
+            // Alert yerine console.warn veya toast tercih edilir
+            // alert('Stok yetersiz!'); 
+            // Sesli uyarı eklenebilir
+            return prevItems;
+          }
+          return prevItems.map((item) =>
+            item.product_id === product.id
+              ? { ...item, quantity: item.quantity + 1 }
+              : item
+          );
+        } else {
+          return [
+            ...prevItems,
+            {
+              product_id: product.id,
+              product_name: product.name,
+              quantity: 1,
+              unit_price: product.sale_price,
+              unit_cost: product.purchase_price,
+              tax_rate: product.tax_rate || 18,
+            },
+          ];
+        }
+      });
     } else {
-      // Bulunamadı uyarısı (Toast mesajı daha iyi olur ama şimdilik alert)
-      // alert('Barkod bulunamadı: ' + barcode); // Kullanıcı deneyimini bozmamak için console.log
       console.warn('Barkod bulunamadı:', barcode);
     }
-  });
+  }, [products]); // cartItems bağımlılığını kaldırdık (functional update kullandık)
+
+  useBarcodeScanner(handleScan);
 
   useEffect(() => {
     fetchProducts();
@@ -159,6 +196,9 @@ export default function POSPage() {
   };
 
   // Camera Scanner Logic
+  const lastScannedRef = useRef<string | null>(null);
+  const lastScanTimeRef = useRef<number>(0);
+
   useEffect(() => {
     if (showScanner && !scannerRef.current) {
         // Wait for DOM
@@ -170,16 +210,56 @@ export default function POSPage() {
             );
             
             scanner.render((decodedText) => {
+                const now = Date.now();
+                // Prevent duplicate scans within 2.5 seconds
+                if (decodedText === lastScannedRef.current && now - lastScanTimeRef.current < 2500) {
+                    return;
+                }
+                
+                lastScannedRef.current = decodedText;
+                lastScanTimeRef.current = now;
+
                 console.log("Scan success:", decodedText);
+                
+                // Ürünü bul
                 const product = products.find(p => p.barcode === decodedText || p.sku === decodedText || p.gtin === decodedText);
+                
                 if (product) {
-                    addToCart(product);
-                    // scanner.clear(); // Stop after one scan? Or keep scanning?
-                    // Let's keep scanning but maybe show a toast.
-                    // For now just beep or visual feedback.
-                    alert(`Eklendi: ${product.name}`);
+                    // Sepete ekle (Doğrudan state güncellemesi)
+                    setCartItems(prevItems => {
+                        const existing = prevItems.find((item) => item.product_id === product.id);
+                        if (existing) {
+                            if (existing.quantity >= (product.stock || 0)) {
+                                alert('Stok yetersiz: ' + product.name);
+                                return prevItems;
+                            }
+                            return prevItems.map((item) =>
+                                item.product_id === product.id
+                                    ? { ...item, quantity: item.quantity + 1 }
+                                    : item
+                            );
+                        } else {
+                            return [
+                                ...prevItems,
+                                {
+                                    product_id: product.id,
+                                    product_name: product.name,
+                                    quantity: 1,
+                                    unit_price: product.sale_price,
+                                    unit_cost: product.purchase_price,
+                                    tax_rate: product.tax_rate || 18,
+                                },
+                            ];
+                        }
+                    });
+                    
+                    // Görsel/Sesli geri bildirim (Alert yerine)
+                    // Toast ekleyebiliriz ama şimdilik alert kullanıyorsak bile
+                    // scanner'ı durdurup devam ettirmek mantıklı olabilir.
+                    // alert(`Eklendi: ${product.name}`); // Alert bloğu loop'a sokabilir.
                 } else {
-                    alert('Ürün bulunamadı: ' + decodedText);
+                    // alert('Ürün bulunamadı: ' + decodedText);
+                    console.warn('Ürün bulunamadı:', decodedText);
                 }
             }, (errorMessage) => {
                 // ignore errors
@@ -192,6 +272,7 @@ export default function POSPage() {
         if (!showScanner && scannerRef.current) {
             scannerRef.current.clear().catch(console.error);
             scannerRef.current = null;
+            lastScannedRef.current = null;
         }
     };
   }, [showScanner, products]);
@@ -413,14 +494,13 @@ export default function POSPage() {
     }
   };
 
-  const handlePrintReceipt = (sale: any, items: any[]) => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
-    const html = `
+  const generateReceiptHtml = (sale: any, items: any[]) => {
+    return `
       <html>
         <head>
-          <title>Fiş #${sale.id.slice(0, 8)}</title>
+          <title>Fiş #${sale.id?.slice(0, 8) || ''}</title>
           <style>
             body { font-family: 'Courier New', monospace; padding: 20px; width: 300px; margin: 0 auto; }
             .center { text-align: center; }
@@ -438,7 +518,7 @@ export default function POSPage() {
           </div>
           <div class="line"></div>
           <div style="font-size: 12px; margin-bottom: 10px;">
-            <p><strong>Müşteri:</strong> Perakende Müşteri</p>
+            <p><strong>Müşteri:</strong> ${sale.customer_name || 'Perakende Müşteri'}</p>
             <p><strong>Fatura No:</strong> TKN${Math.floor(100000 + Math.random() * 900000)}</p>
           </div>
           <div class="line"></div>
@@ -464,6 +544,13 @@ export default function POSPage() {
         </body>
       </html>
     `;
+  };
+
+  const handlePrintReceipt = (sale: any, items: any[]) => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+
+    const html = generateReceiptHtml(sale, items);
 
     printWindow.document.write(html);
     printWindow.document.close();
@@ -471,7 +558,7 @@ export default function POSPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
+    <div className="max-w-7xl mx-auto px-4 py-8 pb-32 lg:pb-8">
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left: Product Grid & Search */}
@@ -631,7 +718,7 @@ export default function POSPage() {
         </div>
 
         {/* Right: Cart & Checkout */}
-        <div className="space-y-6">
+        <div className="space-y-6" id="cart-section">
           <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6 flex flex-col h-[600px]">
             <div className="flex items-center gap-2 mb-4 pb-4 border-b border-slate-100">
                 <ShoppingCart className="w-5 h-5 text-slate-900" />
@@ -735,6 +822,41 @@ export default function POSPage() {
         </div>
       </div>
 
+      {/* Mobile Cart Summary Sticky Footer */}
+      {cartItems.length > 0 && (
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] z-40 safe-area-bottom">
+            <div className="flex justify-between items-center mb-3">
+                <div className="flex items-center gap-2">
+                    <div className="bg-slate-900 text-white w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold">
+                        {cartItems.length}
+                    </div>
+                    <span className="text-sm text-slate-500">Ürün Sepette</span>
+                </div>
+                <div className="text-right">
+                    <p className="text-xs text-slate-400">Toplam Tutar</p>
+                    <p className="text-xl font-bold text-emerald-600">
+                        ₺{financials.total.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                </div>
+            </div>
+            <button 
+                onClick={() => {
+                    // Sepet bölümüne kaydır
+                    const cartElement = document.getElementById('cart-section');
+                    if (cartElement) {
+                        cartElement.scrollIntoView({ behavior: 'smooth' });
+                    } else {
+                        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+                    }
+                }}
+                className="w-full bg-slate-900 text-white py-3 rounded-lg font-bold flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-transform"
+            >
+                <ShoppingCart className="w-5 h-5" />
+                Sepete Git ve Öde
+            </button>
+        </div>
+      )}
+
       {/* Customer Modal */}
       {showCustomerModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -817,29 +939,74 @@ export default function POSPage() {
 
       {/* Receipt Modal */}
       {showReceiptModal && lastSale && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 w-full max-w-sm text-center">
-                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Printer className="w-8 h-8" />
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            {isPreviewOpen ? (
+                 <div className="bg-white rounded-lg p-0 w-full max-w-md h-[80vh] flex flex-col overflow-hidden relative shadow-2xl">
+                    <div className="flex justify-between items-center p-4 border-b bg-white">
+                        <h3 className="font-bold text-slate-900">Fiş Önizleme</h3>
+                        <button onClick={() => setIsPreviewOpen(false)} className="p-1 hover:bg-slate-100 rounded-full text-slate-500">
+                            <X className="w-6 h-6" />
+                        </button>
+                    </div>
+                    <div className="flex-1 bg-slate-500/10 p-4 overflow-hidden flex justify-center items-start">
+                        <div className="bg-white shadow-lg w-[320px] h-full overflow-hidden">
+                            <iframe 
+                                srcDoc={generateReceiptHtml(lastSale, lastSale.items)}
+                                className="w-full h-full border-0"
+                                title="Receipt Preview"
+                            />
+                        </div>
+                    </div>
+                    <div className="p-4 border-t bg-white flex gap-3">
+                         <button 
+                            onClick={() => setIsPreviewOpen(false)}
+                            className="flex-1 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                        >
+                            Geri Dön
+                        </button>
+                        <button 
+                            onClick={() => handlePrintReceipt(lastSale, lastSale.items)}
+                            className="flex-1 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 flex items-center justify-center gap-2 font-bold"
+                        >
+                            <Printer className="w-4 h-4" />
+                            Yazdır
+                        </button>
+                    </div>
+                 </div>
+            ) : (
+                <div className="bg-white rounded-lg p-6 w-full max-w-sm text-center shadow-xl">
+                    <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <Printer className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-xl font-bold text-slate-900 mb-2">Satış Başarılı!</h3>
+                    <p className="text-slate-600 mb-6">Ödeme alındı ve stoklar güncellendi.</p>
+                    
+                    <div className="flex flex-col gap-3">
+                        <button 
+                            onClick={() => setIsPreviewOpen(true)}
+                            className="w-full py-3 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium flex items-center justify-center gap-2"
+                        >
+                            <Search className="w-4 h-4" />
+                            Fişi Önizle
+                        </button>
+                        <div className="flex gap-3">
+                            <button 
+                                onClick={() => setShowReceiptModal(false)}
+                                className="flex-1 py-3 text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                            >
+                                Kapat
+                            </button>
+                            <button 
+                                onClick={() => handlePrintReceipt(lastSale, lastSale.items)}
+                                className="flex-1 py-3 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-bold flex items-center justify-center gap-2"
+                            >
+                                <Printer className="w-4 h-4" />
+                                Yazdır
+                            </button>
+                        </div>
+                    </div>
                 </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-2">Satış Başarılı!</h3>
-                <p className="text-slate-600 mb-6">Ödeme alındı ve stoklar güncellendi.</p>
-                
-                <div className="flex gap-3">
-                    <button 
-                        onClick={() => setShowReceiptModal(false)}
-                        className="flex-1 py-2 text-slate-600 hover:bg-slate-100 rounded-lg"
-                    >
-                        Kapat
-                    </button>
-                    <button 
-                        onClick={() => handlePrintReceipt(lastSale, lastSale.items)}
-                        className="flex-1 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800"
-                    >
-                        Fiş Yazdır
-                    </button>
-                </div>
-            </div>
+            )}
         </div>
       )}
     </div>

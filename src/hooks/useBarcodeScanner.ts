@@ -9,8 +9,10 @@ export function useBarcodeScanner(onScan: (barcode: string) => void) {
   const buffer = useRef<string>('');
   const lastKeyTime = useRef<number>(0);
   
+  // Barkod okuyucu entegrasyonu
   // Barkod okuyucular tuşları çok hızlı gönderir (örn: < 50ms)
-  const TIMEOUT = 50; 
+  // Bazı eski veya kablosuz okuyucular biraz daha yavaş olabilir, bu yüzden süreyi 100ms'ye çıkardık.
+  const TIMEOUT = 100; 
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
