@@ -68,16 +68,15 @@ export default function MarketplaceOrderEntryPage() {
     calculateTotals();
   }, [formData]);
 
-  const calculateTotals = () => {
+  const calculateTotalsFromItems = (items: any[], commissionRate: number, shippingCost: number, discountAmount: number) => {
     let grossTotal = 0;
     let totalTax = 0;
     let totalCost = 0;
 
-    formData.items.forEach(item => {
+    items.forEach(item => {
       const lineTotal = item.unitPrice * item.quantity;
       grossTotal += lineTotal;
       
-      // KDV Dahil fiyat üzerinden KDV hesaplama: Fiyat / (1 + KDV Oranı)
       const taxRate = item.taxRate || 0;
       const basePrice = lineTotal / (1 + taxRate / 100);
       totalTax += lineTotal - basePrice;
@@ -85,28 +84,28 @@ export default function MarketplaceOrderEntryPage() {
       totalCost += (item.purchasePrice || 0) * item.quantity;
     });
 
-    // Commission is usually on Gross Total (including VAT) in Turkey marketplaces
-    const commissionAmount = (grossTotal * formData.commissionRate) / 100;
-    
-    // Net Earnings (Cirodan düşülecekler: Komisyon, Kargo, İndirim)
-    // Note: Marketplaces usually deduct commission from the payment they make to you.
-    const netEarnings = grossTotal - commissionAmount - formData.shippingCost - formData.discountAmount;
-
-    // Profit = Net Earnings - Cost of Goods - Tax (VAT payable is complex, simplified here as Tax Collected)
-    // Simplified Profit: (Net Earnings - Tax Collected) - Cost of Goods
-    // *Correction*: Actually, Profit = (Net Price - Cost) where Net Price is after Commission/Shipping/Tax.
-    // Kullanıcı İsteği: KDV kar hesabından düşmesin.
-    // Profit = Net Earnings - Cost of Goods
+    const commissionAmount = (grossTotal * commissionRate) / 100;
+    const netEarnings = grossTotal - commissionAmount - shippingCost - discountAmount;
     const profit = netEarnings - totalCost;
 
-    setCalculations({
+    return {
       grossTotal,
       totalTax,
       commissionAmount,
       netEarnings,
       totalCost,
       profit,
-    });
+    };
+  };
+
+  const calculateTotals = () => {
+    const results = calculateTotalsFromItems(
+      formData.items, 
+      formData.commissionRate, 
+      formData.shippingCost, 
+      formData.discountAmount
+    );
+    setCalculations(results);
   };
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -223,6 +222,14 @@ export default function MarketplaceOrderEntryPage() {
       }
 
     try {
+      // Recalculate totals to ensure consistency
+      const finalCalculations = calculateTotalsFromItems(
+        formData.items,
+        formData.commissionRate,
+        formData.shippingCost,
+        formData.discountAmount
+      );
+
       const sale = await insertSale(company.id, {
         company_id: company.id,
         sale_type: 'marketplace',
@@ -234,15 +241,15 @@ export default function MarketplaceOrderEntryPage() {
         customer_id: customerId,
         
         // Financials
-        subtotal: calculations.grossTotal,
-        total_tax: calculations.totalTax,
+        subtotal: finalCalculations.grossTotal,
+        total_tax: finalCalculations.totalTax,
         commission_rate: formData.commissionRate,
-        commission_amount: calculations.commissionAmount,
+        commission_amount: finalCalculations.commissionAmount,
         shipping_cost: formData.shippingCost,
         discount_amount: formData.discountAmount,
-        total_amount: calculations.netEarnings, // Amount received
-        total_cost: calculations.totalCost,
-        profit: calculations.profit,
+        total_amount: finalCalculations.netEarnings, // Amount received
+        total_cost: finalCalculations.totalCost,
+        profit: finalCalculations.profit,
         createdAt: new Date(formData.date).toISOString(), // Use selected date for ordering
         
         status: 'completed',
@@ -267,10 +274,11 @@ export default function MarketplaceOrderEntryPage() {
               unitPrice: i.unitPrice,
               taxRate: i.taxRate || 18,
             })),
-            subtotal: calculations.grossTotal,
-            tax_total: calculations.totalTax,
-            total_amount: calculations.netEarnings, // Use received amount or total amount
+            subtotal: finalCalculations.grossTotal - finalCalculations.totalTax,
+            tax_total: finalCalculations.totalTax,
+            total_amount: finalCalculations.grossTotal, // Invoice amount is what customer paid (Gross)
             notes: `Pazaryeri: ${formData.marketplace} - Sipariş No: ${formData.orderNumber}`,
+            marketplace: formData.marketplace, // Store marketplace field
             status: 'processed',
             sale_id: sale.id,
           });
@@ -285,7 +293,7 @@ export default function MarketplaceOrderEntryPage() {
           // 1.1 Product Cost
           await insertExpense(company.id, {
             date: formData.date,
-            amount: calculations.totalCost,
+            amount: finalCalculations.totalCost,
             category: 'Ürün Alımı',
             description: `Pazaryeri Satış Maliyeti (Ürün) - ${formData.marketplace} #${formData.orderNumber}`,
             payment_status: 'paid',
@@ -305,10 +313,10 @@ export default function MarketplaceOrderEntryPage() {
           }
 
           // 1.3 Commission
-          if (calculations.commissionAmount > 0) {
+          if (finalCalculations.commissionAmount > 0) {
             await insertExpense(company.id, {
                 date: formData.date,
-                amount: calculations.commissionAmount,
+                amount: finalCalculations.commissionAmount,
                 category: 'Komisyon',
                 description: `Pazaryeri Komisyon Gideri - ${formData.marketplace} #${formData.orderNumber}`,
                 payment_status: 'paid',
@@ -319,7 +327,7 @@ export default function MarketplaceOrderEntryPage() {
           // 2. Income (Gross Sales Amount)
           await insertIncome(company.id, {
             date: formData.date,
-            amount: calculations.grossTotal,
+            amount: finalCalculations.grossTotal,
             category: 'Satış',
             description: `Pazaryeri Satış Geliri - ${formData.marketplace} #${formData.orderNumber}`,
             payment_method: 'marketplace',

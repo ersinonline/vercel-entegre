@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 /**
  * Barkod okuyucular genellikle klavye gibi davranır ve karakterleri çok hızlı girer.

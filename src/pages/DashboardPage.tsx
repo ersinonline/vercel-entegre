@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { listSales, listExpenses, listProducts } from '../lib/firestoreRepo';
 import { 
-  TrendingUp, TrendingDown, DollarSign, Package, AlertTriangle, 
-  ArrowUpRight, ArrowDownRight, CreditCard, ShoppingBag 
+  TrendingUp, DollarSign, Package, AlertTriangle, 
+  ArrowUpRight, CreditCard, ShoppingBag 
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 

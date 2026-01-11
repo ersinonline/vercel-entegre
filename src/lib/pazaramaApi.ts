@@ -7,6 +7,7 @@ interface PazaramaCreds {
   baseUrl: string;
   clientId?: string;
   clientSecret?: string;
+  supplierId?: string;
 }
 
 export async function getPazaramaCredentials(companyId: string): Promise<PazaramaCreds | null> {
@@ -15,12 +16,14 @@ export async function getPazaramaCredentials(companyId: string): Promise<Pazaram
   
   if (snap.exists()) {
     const data = snap.data() as any;
-    // Pazarama credentials should ONLY come from DB or environment, NEVER hardcoded in frontend
-    return {
-      baseUrl: 'https://isortagimapi.pazarama.com',
-      clientId: data.pazarama_client_id || undefined,
-      clientSecret: data.pazarama_client_secret || undefined,
-    };
+    if (data.pazarama_supplier_id && data.pazarama_client_id && data.pazarama_client_secret) {
+      return {
+        baseUrl: 'https://isortagimapi.pazarama.com',
+        supplierId: data.pazarama_supplier_id,
+        clientId: data.pazarama_client_id,
+        clientSecret: data.pazarama_client_secret,
+      };
+    }
   }
   return null;
 }

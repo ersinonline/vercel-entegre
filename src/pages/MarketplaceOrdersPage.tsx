@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getTrendyolCredentials, fetchTrendyolOrders } from '../lib/trendyolApi';
 import { getPazaramaCredentials, fetchPazaramaOrders, getPazaramaToken } from '../lib/pazaramaApi';
-import { listProducts, insertSale, insertIncome, insertExpense, listSales, insertSaleItem, insertInvoice } from '../lib/firestoreRepo';
+import { listProducts, insertSale, insertIncome, insertExpense, listSales, insertSaleItem, insertInvoice, upsertCustomerByName, updateCompany } from '../lib/firestoreRepo';
 import { cacheProducts } from '../lib/productCache';
 import { Product } from '../types';
 import { Search, RefreshCw, Link, AlertCircle, CheckCircle2, Truck } from 'lucide-react';
@@ -25,25 +25,88 @@ export default function MarketplaceOrdersPage() {
   const [shippingCost, setShippingCost] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const [importedOrderNumbers, setImportedOrderNumbers] = useState<Set<string>>(new Set());
+  const [importedLineIds, setImportedLineIds] = useState<Set<string>>(new Set());
+  const [fullyImportedOrderNumbers, setFullyImportedOrderNumbers] = useState<Set<string>>(new Set());
 
   const [activeTab, setActiveTab] = useState<'trendyol' | 'pazarama'>('trendyol');
+  const [trendyolCreds, setTrendyolCreds] = useState<any | null>(null);
+  const [pazaramaCreds, setPazaramaCreds] = useState<any | null>(null);
+  const [integrationLoading, setIntegrationLoading] = useState(false);
+  const [integrationSaving, setIntegrationSaving] = useState(false);
+  const [trendyolForm, setTrendyolForm] = useState({ supplierId: '', apiKey: '', apiSecret: '' });
+  const [pazaramaForm, setPazaramaForm] = useState({ supplierId: '', apiKey: '', apiSecret: '' });
+  const lastAutoFetchKeyRef = useRef<string>('');
 
   useEffect(() => {
     loadProducts();
     loadImportedOrders();
-    handleFetchOrders();
+    loadIntegrations();
   }, [company]);
+
+  useEffect(() => {
+    if (!company) return;
+    if (integrationLoading || integrationSaving) return;
+    if (activeTab === 'trendyol' && !trendyolCreds) return;
+    if (activeTab === 'pazarama' && !pazaramaCreds) return;
+    const key = `${company.id}:${activeTab}:autofetch`;
+    if (lastAutoFetchKeyRef.current === key) return;
+    lastAutoFetchKeyRef.current = key;
+    handleFetchOrders();
+  }, [company, activeTab, integrationLoading, integrationSaving, trendyolCreds, pazaramaCreds]);
+
+  const loadIntegrations = async () => {
+    if (!company) return;
+    setIntegrationLoading(true);
+    setError('');
+    try {
+      const [t, p] = await Promise.all([
+        getTrendyolCredentials(company.id),
+        getPazaramaCredentials(company.id),
+      ]);
+      setTrendyolCreds(t);
+      setPazaramaCreds(p);
+      if (t && !(trendyolForm.supplierId || trendyolForm.apiKey || trendyolForm.apiSecret)) {
+        setTrendyolForm({
+          supplierId: t.supplierId || '',
+          apiKey: t.apiKey || '',
+          apiSecret: t.apiSecret || '',
+        });
+      }
+      if (p && !(pazaramaForm.supplierId || pazaramaForm.apiKey || pazaramaForm.apiSecret)) {
+        setPazaramaForm({
+          supplierId: (p as any).supplierId || '',
+          apiKey: p.clientId || '',
+          apiSecret: p.clientSecret || '',
+        });
+      }
+    } catch (e: any) {
+      setError(e?.message || 'Entegrasyon bilgileri yüklenemedi.');
+    } finally {
+      setIntegrationLoading(false);
+    }
+  };
   
   const loadImportedOrders = async () => {
       if (!company) return;
       const sales = await listSales(company.id);
-      const imported = new Set(
-          sales
-            .filter((s: any) => (s.platform === 'trendyol' || s.platform === 'pazarama') && s.platform_order_id)
-            .map((s: any) => s.platform_order_id)
-      );
-      setImportedOrderNumbers(imported as Set<string>);
+      
+      const importedLines = new Set<string>();
+      const legacyOrders = new Set<string>();
+      
+      sales.forEach((s: any) => {
+        if ((s.platform === 'trendyol' || s.platform === 'pazarama')) {
+            if (s.platform_item_id) {
+                // New system: granular line item
+                importedLines.add(s.platform_item_id);
+            } else if (s.platform_order_id) {
+                // Old system: whole order was imported
+                legacyOrders.add(s.platform_order_id);
+            }
+        }
+      });
+
+      setImportedLineIds(importedLines);
+      setFullyImportedOrderNumbers(legacyOrders);
   };
 
   const loadProducts = async () => {
@@ -58,6 +121,43 @@ export default function MarketplaceOrdersPage() {
     }
   };
 
+  const saveTrendyolIntegration = async () => {
+    if (!company) return;
+    setIntegrationSaving(true);
+    try {
+      await updateCompany(company.id, {
+        trendyol_supplier_id: trendyolForm.supplierId.trim(),
+        trendyol_api_key: trendyolForm.apiKey.trim(),
+        trendyol_api_secret: trendyolForm.apiSecret.trim(),
+      });
+      await loadIntegrations();
+      await handleFetchOrders();
+    } catch (e: any) {
+      setError(e?.message || 'Trendyol bilgileri kaydedilemedi.');
+    } finally {
+      setIntegrationSaving(false);
+    }
+  };
+
+  const savePazaramaIntegration = async () => {
+    if (!company) return;
+    setIntegrationSaving(true);
+    try {
+      await updateCompany(company.id, {
+        pazarama_base_url: 'https://isortagimapi.pazarama.com',
+        pazarama_supplier_id: pazaramaForm.supplierId.trim(),
+        pazarama_client_id: pazaramaForm.apiKey.trim(),
+        pazarama_client_secret: pazaramaForm.apiSecret.trim(),
+      });
+      await loadIntegrations();
+      await handleFetchOrders();
+    } catch (e: any) {
+      setError(e?.message || 'Pazarama bilgileri kaydedilemedi.');
+    } finally {
+      setIntegrationSaving(false);
+    }
+  };
+
   const handleFetchOrders = async () => {
     if (!company) return;
     setLoading(true);
@@ -65,6 +165,8 @@ export default function MarketplaceOrdersPage() {
     try {
       const creds = await getTrendyolCredentials(company.id);
       const pzCreds = await getPazaramaCredentials(company.id);
+      setTrendyolCreds(creds);
+      setPazaramaCreds(pzCreds);
       
       // Fetch last 1 month orders to be sure
       const endDate = Date.now();
@@ -171,9 +273,13 @@ export default function MarketplaceOrdersPage() {
         // 1. Create Sale
         const platform = selectedOrder.platform || 'trendyol';
         const marketplaceName = selectedOrder.marketplace || (platform === 'pazarama' ? 'Pazarama' : 'Trendyol');
+        const customerName = normalizeName(`${selectedOrder.shipmentAddress.firstName} ${selectedOrder.shipmentAddress.lastName}`);
+        const customer = await upsertCustomerByName(company.id, { name: customerName, source: 'marketplace' });
 
         const saleData = {
-            customer_name: normalizeName(`${selectedOrder.shipmentAddress.firstName} ${selectedOrder.shipmentAddress.lastName}`),
+            customer_id: customer.id,
+            customer_name: customerName,
+            customer_name_key: (customer as any).name_key,
             total_amount: totalSaleAmount,
             payment_method: 'other', // Marketplace
             items: [{
@@ -190,6 +296,7 @@ export default function MarketplaceOrdersPage() {
             status: 'completed',
             platform: platform,
             platform_order_id: selectedOrder.orderNumber,
+            platform_item_id: selectedLineItem.id, // Store Line Item ID for granular tracking
             platform_package_id: selectedOrder.id.toString(), // Shipment Package ID
             notes: `${marketplaceName} Sipariş No: ${selectedOrder.orderNumber}`,
             sale_type: 'marketplace',
@@ -269,7 +376,9 @@ export default function MarketplaceOrdersPage() {
             sale_id: saleRes.id,
             invoice_number: selectedOrder.orderNumber,
             invoice_date: new Date(selectedOrder.orderDate).toISOString().split('T')[0],
-            customer_name: normalizeName(`${selectedOrder.shipmentAddress.firstName} ${selectedOrder.shipmentAddress.lastName}`),
+            customer_id: customer.id,
+            customer_name: customerName,
+            customer_name_key: (customer as any).name_key,
             marketplace: selectedOrder.marketplace || (selectedOrder.platform === 'pazarama' ? 'Pazarama' : 'Trendyol'),
             total_amount: totalSaleAmount,
             status: 'pending',
@@ -280,7 +389,7 @@ export default function MarketplaceOrdersPage() {
         alert('Sipariş başarıyla içe aktarıldı!');
         setMatchModalOpen(false);
         // Refresh local imported list
-        setImportedOrderNumbers(prev => new Set(prev).add(selectedOrder.orderNumber));
+        setImportedLineIds(prev => new Set(prev).add(selectedLineItem.id));
         
     } catch (error) {
         console.error(error);
@@ -304,10 +413,27 @@ export default function MarketplaceOrdersPage() {
   };
 
   const displayedOrders = orders.filter(o => {
+      // Hide if legacy full import
+      if (fullyImportedOrderNumbers.has(o.orderNumber)) return false;
+
+      // Hide matched/imported orders
+      // Only hide if ALL lines are imported
+      const allLinesImported = o.lines.every((l: any) => importedLineIds.has(l.id));
+      if (allLinesImported) return false;
+
       if (activeTab === 'trendyol') return !o.platform || o.platform === 'trendyol';
       if (activeTab === 'pazarama') return o.platform === 'pazarama';
       return true;
   });
+  
+  // If we have orders loaded, we definitely have integration, so hide the form as a failsafe
+  const hasOrders = orders.some(o => 
+    activeTab === 'trendyol' ? (!o.platform || o.platform === 'trendyol') : o.platform === 'pazarama'
+  );
+
+  const needsIntegration = !integrationLoading && 
+    ((activeTab === 'trendyol' && !trendyolCreds) || (activeTab === 'pazarama' && !pazaramaCreds)) &&
+    !hasOrders;
 
   return (
     <div className="p-6">
@@ -318,7 +444,7 @@ export default function MarketplaceOrdersPage() {
         </div>
         <button 
             onClick={handleFetchOrders}
-            disabled={loading}
+            disabled={loading || integrationLoading || needsIntegration}
             className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50 transition-colors"
         >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -348,7 +474,94 @@ export default function MarketplaceOrdersPage() {
         </div>
       )}
 
-      {displayedOrders.length === 0 && !loading && !error && (
+      {integrationLoading && (
+        <div className="bg-white rounded-xl border border-slate-200 p-6 max-w-xl mx-auto">
+          <div className="h-6 w-48 bg-slate-200 rounded animate-pulse mx-auto" />
+          <div className="h-4 w-72 bg-slate-200 rounded animate-pulse mx-auto mt-3" />
+          <div className="mt-6 space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-10 bg-slate-100 border border-slate-200 rounded-lg animate-pulse" />
+            ))}
+            <div className="h-10 bg-slate-200 rounded-lg animate-pulse" />
+          </div>
+        </div>
+      )}
+
+      {needsIntegration && (
+        <div className="bg-white rounded-xl border border-slate-200 p-6 max-w-xl mx-auto">
+          <h3 className="text-xl font-bold text-slate-900 text-center">
+            {activeTab === 'trendyol' ? 'Trendyol mağazanı ekle' : 'Pazarama mağazanı ekle'}
+          </h3>
+          <p className="text-sm text-slate-500 text-center mt-2">
+            {activeTab === 'trendyol'
+              ? 'Trendyol siparişlerini çekebilmek için entegrasyon bilgilerini girin.'
+              : 'Pazarama siparişlerini çekebilmek için entegrasyon bilgilerini girin.'}
+          </p>
+
+          {activeTab === 'pazarama' && (
+            <div className="mt-4 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3">
+              Base URL otomatik tanımlıdır: https://isortagimapi.pazarama.com
+            </div>
+          )}
+
+          <div className="mt-6 space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Satıcı ID</label>
+              <input
+                type="text"
+                value={activeTab === 'trendyol' ? trendyolForm.supplierId : pazaramaForm.supplierId}
+                onChange={(e) =>
+                  activeTab === 'trendyol'
+                    ? setTrendyolForm({ ...trendyolForm, supplierId: e.target.value })
+                    : setPazaramaForm({ ...pazaramaForm, supplierId: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                placeholder="Örn: 123456"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">API Key</label>
+              <input
+                type="text"
+                value={activeTab === 'trendyol' ? trendyolForm.apiKey : pazaramaForm.apiKey}
+                onChange={(e) =>
+                  activeTab === 'trendyol'
+                    ? setTrendyolForm({ ...trendyolForm, apiKey: e.target.value })
+                    : setPazaramaForm({ ...pazaramaForm, apiKey: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">API Secret</label>
+              <input
+                type="password"
+                value={activeTab === 'trendyol' ? trendyolForm.apiSecret : pazaramaForm.apiSecret}
+                onChange={(e) =>
+                  activeTab === 'trendyol'
+                    ? setTrendyolForm({ ...trendyolForm, apiSecret: e.target.value })
+                    : setPazaramaForm({ ...pazaramaForm, apiSecret: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <button
+              onClick={() => (activeTab === 'trendyol' ? saveTrendyolIntegration() : savePazaramaIntegration())}
+              disabled={
+                integrationSaving ||
+                (activeTab === 'trendyol'
+                  ? !trendyolForm.supplierId.trim() || !trendyolForm.apiKey.trim() || !trendyolForm.apiSecret.trim()
+                  : !pazaramaForm.supplierId.trim() || !pazaramaForm.apiKey.trim() || !pazaramaForm.apiSecret.trim())
+              }
+              className="w-full px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {integrationSaving ? 'Kaydediliyor...' : 'Kaydet'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!needsIntegration && displayedOrders.length === 0 && !loading && !error && (
           <div className="text-center py-12 text-slate-500 bg-white rounded-xl border border-slate-200 border-dashed">
               <Truck className="w-12 h-12 mx-auto text-slate-300 mb-3" />
               <p>Gösterilecek sipariş bulunamadı.</p>
@@ -356,6 +569,7 @@ export default function MarketplaceOrdersPage() {
           </div>
       )}
 
+      {!needsIntegration && (
       <div className="space-y-4">
         {displayedOrders.map((order) => (
             <div key={order.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -402,7 +616,7 @@ export default function MarketplaceOrdersPage() {
                                     </div>
                                 </div>
                                 
-                                {importedOrderNumbers.has(order.orderNumber) ? (
+                                {fullyImportedOrderNumbers.has(order.orderNumber) || importedLineIds.has(line.id) ? (
                                     <span className="px-4 py-2 bg-emerald-100 text-emerald-700 text-sm font-medium rounded-lg flex items-center gap-2">
                                         <CheckCircle2 className="w-4 h-4" />
                                         Aktarıldı
@@ -423,6 +637,7 @@ export default function MarketplaceOrdersPage() {
             </div>
         ))}
       </div>
+      )}
 
       {/* Match Modal */}
       {matchModalOpen && selectedLineItem && (

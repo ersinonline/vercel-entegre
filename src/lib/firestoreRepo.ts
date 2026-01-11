@@ -14,6 +14,11 @@ import {
   limit,
 } from 'firebase/firestore';
 
+export async function updateCompany(companyId: string, payload: any) {
+  const ref = doc(db, 'companies', companyId);
+  await updateDoc(ref, payload);
+}
+
 // --- Products ---
 
 export async function findProductByKeys(companyId: string, keys: { sku?: string; barcode?: string; gtin?: string }) {
@@ -307,7 +312,7 @@ export async function listSalesMinimal(companyId: string) {
 
 export async function insertInvoice(companyId: string, payload: any) {
   const col = collection(db, 'companies', companyId, 'invoices');
-  await addDoc(col, payload);
+  await addDoc(col, { ...payload, created_at: serverTimestamp() });
 }
 
 export async function listInvoices(companyId: string) {
@@ -346,20 +351,84 @@ export async function listCustomers(companyId: string) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+function toCustomerKey(name: string) {
+  return name
+    .toLocaleLowerCase('tr-TR')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s/g, '');
+}
+
 export async function insertCustomer(companyId: string, payload: any) {
   const col = collection(db, 'companies', companyId, 'customers');
-  const docRef = await addDoc(col, { ...payload, created_at: serverTimestamp(), balance: 0 });
-  return { id: docRef.id, ...payload };
+  const name = String(payload?.name || '').trim();
+  const name_key = payload?.name_key || (name ? toCustomerKey(name) : undefined);
+  const docRef = await addDoc(col, { ...payload, name, name_key, created_at: serverTimestamp(), balance: 0 });
+  return { id: docRef.id, ...payload, name, name_key };
 }
 
 export async function updateCustomer(companyId: string, id: string, payload: any) {
   const ref = doc(db, 'companies', companyId, 'customers', id);
-  await updateDoc(ref, { ...payload, updated_at: serverTimestamp() });
+  const name = payload?.name ? String(payload.name).trim() : undefined;
+  const name_key = name ? toCustomerKey(name) : undefined;
+  await updateDoc(ref, { ...payload, ...(name ? { name, name_key } : {}), updated_at: serverTimestamp() });
 }
 
 export async function deleteCustomer(companyId: string, id: string) {
   const ref = doc(db, 'companies', companyId, 'customers', id);
   await deleteDoc(ref);
+}
+
+export async function getCustomer(companyId: string, id: string) {
+  const ref = doc(db, 'companies', companyId, 'customers', id);
+  const snap = await getDoc(ref);
+  if (snap.exists()) {
+    return { id: snap.id, ...snap.data() };
+  }
+  return null;
+}
+
+export async function upsertCustomerByName(companyId: string, payload: { name: string; phone?: string; email?: string; address?: string; source?: string }) {
+  const col = collection(db, 'companies', companyId, 'customers');
+  const name = String(payload.name || '').trim();
+  const name_key = toCustomerKey(name);
+  const q = query(col, where('name_key', '==', name_key), limit(1));
+  const snap = await getDocs(q);
+  if (!snap.empty) {
+    const existing = snap.docs[0];
+    await updateDoc(existing.ref, { ...payload, name, name_key, updated_at: serverTimestamp() });
+    return { id: existing.id, ...(existing.data() as any), ...payload, name, name_key };
+  }
+  const docRef = await addDoc(col, { ...payload, name, name_key, created_at: serverTimestamp(), balance: 0 });
+  return { id: docRef.id, ...payload, name, name_key };
+}
+
+export async function listSalesByCustomerId(companyId: string, customerId: string) {
+  const col = collection(db, 'companies', companyId, 'sales');
+  const q = query(col, where('customer_id', '==', customerId), orderBy('createdAt', 'desc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function listSalesByCustomerNameKey(companyId: string, nameKey: string) {
+  const col = collection(db, 'companies', companyId, 'sales');
+  const q = query(col, where('customer_name_key', '==', nameKey), orderBy('createdAt', 'desc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function listInvoicesByCustomerId(companyId: string, customerId: string) {
+  const col = collection(db, 'companies', companyId, 'invoices');
+  const q = query(col, where('customer_id', '==', customerId), orderBy('invoice_date', 'desc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function listInvoicesByCustomerNameKey(companyId: string, nameKey: string) {
+  const col = collection(db, 'companies', companyId, 'invoices');
+  const q = query(col, where('customer_name_key', '==', nameKey), orderBy('invoice_date', 'desc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
 export async function updateCustomerBalance(companyId: string, id: string, amount: number, type: 'credit' | 'debit') {

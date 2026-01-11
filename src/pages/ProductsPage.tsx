@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { listProducts, insertProduct, updateProduct, deleteProduct } from '../lib/firestoreRepo';
 import { cacheProducts, getCachedProducts } from '../lib/productCache';
-import { Plus, Search, Edit2, Database, RefreshCw, ShieldAlert, Trash2, X } from 'lucide-react';
+import { Plus, Search, Edit2, Database, RefreshCw, ShieldAlert, Trash2, X, Printer } from 'lucide-react';
 import { Product } from '../types';
 
 export default function ProductsPage() {
@@ -28,11 +28,11 @@ export default function ProductsPage() {
     sku: '',
     barcode: '',
     category: '',
-    sale_price: 0,
-    purchase_price: 0,
-    stock: 0,
-    min_stock: 0,
-    tax_rate: 18,
+    sale_price: '' as number | string,
+    purchase_price: '' as number | string,
+    stock: '' as number | string,
+    min_stock: '' as number | string,
+    tax_rate: '' as number | string,
   });
 
   useEffect(() => {
@@ -97,7 +97,7 @@ export default function ProductsPage() {
         });
 
         // SKU duplicate'leri işaretle
-        skuMap.forEach((list, key) => {
+        skuMap.forEach((list) => {
             if (list.length > 1) {
                 // En son güncelleneni (veya oluşturulanı) tut, diğerlerini sil
                 // Listeyi tarihe göre sırala (Yeniden eskiye)
@@ -131,7 +131,7 @@ export default function ProductsPage() {
         });
 
         // Barcode duplicate'leri işaretle
-        barcodeMap.forEach((list, key) => {
+        barcodeMap.forEach((list) => {
             if (list.length > 1) {
                 list.sort((a:any, b:any) => {
                     const da = a.updatedAt?.seconds || (a.updated_at ? new Date(a.updated_at).getTime()/1000 : 0) || 0;
@@ -166,16 +166,29 @@ export default function ProductsPage() {
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!company) return;
+    if (!company) {
+        console.error("Company ID missing");
+        return;
+    }
 
     try {
+        console.log("Submitting product form...", formData);
+        const payload = {
+            ...formData,
+            sale_price: Number(formData.sale_price) || 0,
+            purchase_price: Number(formData.purchase_price) || 0,
+            stock: Number(formData.stock) || 0,
+            min_stock: Number(formData.min_stock) || 0,
+            tax_rate: Number(formData.tax_rate) || 0,
+        };
+
         if (editingId) {
             // Update
-            await updateProduct(company.id, editingId, formData);
+            await updateProduct(company.id, editingId, payload);
         } else {
             // Create
             await insertProduct(company.id, {
-                ...formData,
+                ...payload,
                 currency: 'TRY',
                 source: 'manual',
             });
@@ -187,15 +200,16 @@ export default function ProductsPage() {
             sku: '',
             barcode: '',
             category: '',
-            sale_price: 0,
-            purchase_price: 0,
-            stock: 0,
-            min_stock: 0,
-            tax_rate: 18,
+            sale_price: '',
+            purchase_price: '',
+            stock: '',
+            min_stock: '',
+            tax_rate: '',
         });
         setShowForm(false);
         setEditingId(null);
-        fetchProducts();
+        fetchProducts(true);
+        alert('Ürün başarıyla kaydedildi!');
     } catch (error) {
         console.error(error);
         alert('İşlem sırasında hata oluştu.');
@@ -212,7 +226,7 @@ export default function ProductsPage() {
           purchase_price: product.purchase_price || 0,
           stock: product.stock || 0,
           min_stock: product.min_stock || 0,
-          tax_rate: product.tax_rate || 18,
+          tax_rate: product.tax_rate || 20,
       });
       setEditingId(product.id);
       setShowForm(true);
@@ -239,12 +253,29 @@ export default function ProductsPage() {
         sku: '',
         barcode: '',
         category: '',
-        sale_price: 0,
-        purchase_price: 0,
-        stock: 0,
-        min_stock: 0,
-        tax_rate: 18,
+        sale_price: '',
+        purchase_price: '',
+        stock: '',
+        min_stock: '',
+        tax_rate: '',
       });
+  };
+
+  const handleAddNew = () => {
+      setEditingId(null);
+      setFormData({
+        name: '',
+        sku: '',
+        barcode: '',
+        category: '',
+        sale_price: '',
+        purchase_price: '',
+        stock: '',
+        min_stock: '',
+        tax_rate: '',
+      });
+      setShowForm(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const filteredProducts = products.filter((p) =>
@@ -279,14 +310,21 @@ export default function ProductsPage() {
                 <ShieldAlert className="w-5 h-5" />
             </button>
             <button
-            onClick={() => navigate('/xml-import')}
+            onClick={() => navigate('/xml')}
             className="flex-1 md:flex-none items-center justify-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors flex whitespace-nowrap"
             >
             <Database className="w-5 h-5" />
-            XML İçe Aktar
+            XML
             </button>
             <button
-            onClick={handleCancelEdit}
+            onClick={() => navigate('/barcode')}
+            className="flex-1 md:flex-none items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors flex whitespace-nowrap"
+            >
+            <Printer className="w-5 h-5" />
+            Barkod
+            </button>
+            <button
+            onClick={showForm ? handleCancelEdit : handleAddNew}
             className="flex-1 md:flex-none items-center justify-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors flex whitespace-nowrap"
             >
             <Plus className={`w-5 h-5 ${showForm ? 'rotate-45' : ''} transition-transform`} />
@@ -304,58 +342,96 @@ export default function ProductsPage() {
               </button>
           </div>
           <form onSubmit={handleFormSubmit} className="space-y-4">
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              <input
-                type="text"
-                placeholder="Ürün Adı"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
-                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <input
-                type="text"
-                placeholder="SKU"
-                value={formData.sku}
-                onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <input
-                type="text"
-                placeholder="Barcode"
-                value={formData.barcode}
-                onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <input
-                type="number"
-                placeholder="Satış Fiyatı"
-                value={formData.sale_price}
-                onChange={(e) => setFormData({ ...formData, sale_price: parseFloat(e.target.value) })}
-                required
-                step="0.01"
-                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <input
-                type="number"
-                placeholder="Alış Fiyatı"
-                value={formData.purchase_price}
-                onChange={(e) => setFormData({ ...formData, purchase_price: parseFloat(e.target.value) })}
-                step="0.01"
-                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <input
-                type="number"
-                placeholder="Stok"
-                value={formData.stock}
-                onChange={(e) => setFormData({ ...formData, stock: parseInt(e.target.value) })}
-                required
-                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="col-span-2 md:col-span-1">
+                <label className="block text-sm font-medium text-slate-700 mb-1">Ürün Adı</label>
+                <input
+                  type="text"
+                  placeholder="Ürün Adı"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  required
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">SKU</label>
+                <input
+                  type="text"
+                  placeholder="SKU"
+                  value={formData.sku}
+                  onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Barkod</label>
+                <input
+                  type="text"
+                  placeholder="Barkod"
+                  value={formData.barcode}
+                  onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Kategori</label>
+                <input
+                  type="text"
+                  placeholder="Kategori"
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Satış Fiyatı</label>
+                <input
+                  type="number"
+                  placeholder="0.00"
+                  value={formData.sale_price}
+                  onChange={(e) => setFormData({ ...formData, sale_price: e.target.value === '' ? '' : parseFloat(e.target.value) })}
+                  required
+                  step="0.01"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Alış Fiyatı</label>
+                <input
+                  type="number"
+                  placeholder="0.00"
+                  value={formData.purchase_price}
+                  onChange={(e) => setFormData({ ...formData, purchase_price: e.target.value === '' ? '' : parseFloat(e.target.value) })}
+                  step="0.01"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Stok</label>
+                <input
+                  type="number"
+                  placeholder="0"
+                  value={formData.stock}
+                  onChange={(e) => setFormData({ ...formData, stock: e.target.value === '' ? '' : parseInt(e.target.value) })}
+                  required
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">KDV Oranı (%)</label>
+                <input
+                  type="number"
+                  placeholder="20"
+                  value={formData.tax_rate}
+                  onChange={(e) => setFormData({ ...formData, tax_rate: e.target.value === '' ? '' : parseInt(e.target.value) })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
             </div>
             <button
               type="submit"
-              className="w-full bg-emerald-600 text-white py-2 rounded-lg hover:bg-emerald-700 transition-colors"
+              className="w-full bg-emerald-600 text-white py-2 rounded-lg hover:bg-emerald-700 transition-colors font-bold"
             >
               {editingId ? 'Güncelle' : 'Ürün Oluştur'}
             </button>

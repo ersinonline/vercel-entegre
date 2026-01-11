@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { listCustomers, insertCustomer, updateCustomer, deleteCustomer } from '../lib/firestoreRepo';
-import { Plus, Search, Edit2, Trash2, Phone, Mail, MapPin, User } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, Phone, Mail, User } from 'lucide-react';
 
 export default function CustomersPage() {
   const { company } = useAuth();
+  const navigate = useNavigate();
   const [customers, setCustomers] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -248,7 +250,11 @@ export default function CustomersPage() {
                 </tr>
               ) : (
                 filteredCustomers.map((customer) => (
-                  <tr key={customer.id} className="hover:bg-slate-50">
+                  <tr
+                    key={customer.id}
+                    className="hover:bg-slate-50 cursor-pointer"
+                    onClick={() => navigate(`/customers/${customer.id}`)}
+                  >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
@@ -290,14 +296,14 @@ export default function CustomersPage() {
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-2">
                         <button 
-                          onClick={() => handleEdit(customer)}
+                          onClick={(e) => { e.stopPropagation(); handleEdit(customer); }}
                           className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors"
                           title="Düzenle"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button 
-                          onClick={() => handleDelete(customer.id)}
+                          onClick={(e) => { e.stopPropagation(); handleDelete(customer.id); }}
                           className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                           title="Sil"
                         >

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { 
-  Plus, Trash2, ArrowDown, ArrowUp, DollarSign, CreditCard, 
+  Plus, Trash2, ArrowDown, ArrowUp, 
   ArrowRightLeft, AlertCircle, CheckCircle2, Building2, Wallet, Calendar, Eye, X, Printer
 } from 'lucide-react';
 import {
@@ -17,7 +17,6 @@ import {
   updateBankAccountBalance,
   listBankTransactions,
   insertBankTransaction,
-  deleteBankTransaction,
   updateExpense,
   updateIncome,
   getSale,

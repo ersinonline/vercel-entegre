@@ -13,6 +13,8 @@ export default function InvoicesPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'processed' | 'pending'>('all');
   const [pendingUploads, setPendingUploads] = useState<Record<string, File | null>>({});
   
+  const [uploadingIds, setUploadingIds] = useState<Record<string, boolean>>({});
+
   // Invoice Builder State
   const [formData, setFormData] = useState({
     invoiceNumber: '',
@@ -383,6 +385,39 @@ export default function InvoicesPage() {
     printWindow.print();
   };
 
+  const handleFileUpload = async (invoice: any) => {
+    if (!company) return;
+    const file = pendingUploads[invoice.id];
+    if (!file) return;
+
+    try {
+      setUploadingIds(prev => ({ ...prev, [invoice.id]: true }));
+      const uploaded = await uploadInvoiceFile(company.id, file);
+      
+      const updateData = { 
+        file_url: uploaded.url, 
+        file_path: uploaded.path, 
+        status: 'processed' 
+      };
+
+      await updateInvoice(company.id, invoice.id, updateData);
+      
+      // Optimistic update
+      setInvoices(prev => prev.map(inv => 
+        inv.id === invoice.id 
+          ? { ...inv, ...updateData } 
+          : inv
+      ));
+
+      setPendingUploads(prev => ({ ...prev, [invoice.id]: null }));
+    } catch (error) {
+      console.error('Upload error:', error);
+      alert('Dosya yüklenirken bir hata oluştu.');
+    } finally {
+      setUploadingIds(prev => ({ ...prev, [invoice.id]: false }));
+    }
+  };
+
   const filteredInvoices = (invoices as any[]).filter((inv) => {
     // Text search
     const matchesSearch = inv.invoice_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -397,11 +432,36 @@ export default function InvoicesPage() {
 
   // Stats
   const stats = filteredInvoices.reduce((acc, inv) => {
-      acc.total += inv.total_amount || 0;
+      acc.total += getInvoiceTotal(inv);
       acc.tax += inv.tax_total || 0;
       acc.count += 1;
       return acc;
   }, { total: 0, tax: 0, count: 0 });
+
+  function isMarketplace(invoice: any) {
+    if (invoice.marketplace) return true;
+    if (invoice.notes && invoice.notes.startsWith('Pazaryeri:')) return true;
+    return false;
+  }
+
+  function getInvoiceTotal(invoice: any) {
+    const totalAmount = Number(invoice.total_amount) || 0;
+    if (!isMarketplace(invoice)) return totalAmount;
+
+    const subtotal = Number(invoice.subtotal) || 0;
+    const taxTotal = Number(invoice.tax_total) || 0;
+    const fromFields = subtotal + taxTotal;
+
+    const fromItems =
+      invoice.items && invoice.items.length > 0
+        ? invoice.items.reduce((sum: number, item: any) => {
+            return sum + (Number(item.unitPrice) || 0) * (Number(item.quantity) || 0);
+          }, 0)
+        : 0;
+
+    const candidates = [totalAmount, fromFields, fromItems].filter((n) => Number.isFinite(n) && n > 0);
+    return candidates.length > 0 ? Math.max(...candidates) : 0;
+  }
 
   return (
     <div className="max-w-7xl mx.auto px-4 py-8">
@@ -422,46 +482,46 @@ export default function InvoicesPage() {
       {/* Dashboard & Filters */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
         {/* Stats Cards */}
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-4">
-          <div className="p-3 bg-blue-100 text-blue-600 rounded-lg">
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4 transition-transform hover:scale-[1.02]">
+          <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
             <DollarSign className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-xs text-slate-500 uppercase font-semibold">Toplam Tutar</p>
-            <p className="text-xl font-bold text-slate-900">₺{stats.total.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+            <p className="text-xs text-slate-500 uppercase font-bold tracking-wider">Toplam Tutar</p>
+            <p className="text-2xl font-bold text-slate-900 mt-0.5">₺{stats.total.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
           </div>
         </div>
         
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-4">
-          <div className="p-3 bg-amber-100 text-amber-600 rounded-lg">
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4 transition-transform hover:scale-[1.02]">
+          <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
             <FileText className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-xs text-slate-500 uppercase font-semibold">KDV Toplamı</p>
-            <p className="text-xl font-bold text-slate-900">₺{stats.tax.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+            <p className="text-xs text-slate-500 uppercase font-bold tracking-wider">KDV Toplamı</p>
+            <p className="text-2xl font-bold text-slate-900 mt-0.5">₺{stats.tax.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
           </div>
         </div>
         
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-4">
-          <div className="p-3 bg-indigo-100 text-indigo-600 rounded-lg">
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4 transition-transform hover:scale-[1.02]">
+          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
             <Check className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-xs text-slate-500 uppercase font-semibold">Belge Sayısı</p>
-            <p className="text-xl font-bold text-slate-900">{stats.count}</p>
+            <p className="text-xs text-slate-500 uppercase font-bold tracking-wider">Belge Sayısı</p>
+            <p className="text-2xl font-bold text-slate-900 mt-0.5">{stats.count}</p>
           </div>
         </div>
 
         {/* Filters */}
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex flex-col justify-center">
-           <div className="flex items-center gap-2 mb-2 text-slate-500 text-sm font-medium">
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-center">
+           <div className="flex items-center gap-2 mb-3 text-slate-500 text-xs font-bold tracking-wider uppercase">
              <Filter className="w-4 h-4" />
              Durum Filtresi
            </div>
-           <div className="flex bg-slate-100 p-1 rounded-lg overflow-x-auto">
-             <button onClick={() => setStatusFilter('all')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${statusFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Tümü</button>
-             <button onClick={() => setStatusFilter('processed')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${statusFilter === 'processed' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>İşlenen</button>
-             <button onClick={() => setStatusFilter('pending')} className={`flex-1 py-1 px-2 text-xs rounded-md font-medium transition-colors whitespace-nowrap ${statusFilter === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>Bekleyen</button>
+           <div className="flex bg-slate-100 p-1.5 rounded-xl">
+             <button onClick={() => setStatusFilter('all')} className={`flex-1 py-2 px-3 text-xs rounded-lg font-semibold transition-all shadow-sm ${statusFilter === 'all' ? 'bg-white text-slate-900 ring-1 ring-black/5' : 'text-slate-500 hover:text-slate-900 shadow-none'}`}>Tümü</button>
+             <button onClick={() => setStatusFilter('processed')} className={`flex-1 py-2 px-3 text-xs rounded-lg font-semibold transition-all shadow-sm ${statusFilter === 'processed' ? 'bg-white text-emerald-700 ring-1 ring-black/5' : 'text-slate-500 hover:text-slate-900 shadow-none'}`}>İşlenen</button>
+             <button onClick={() => setStatusFilter('pending')} className={`flex-1 py-2 px-3 text-xs rounded-lg font-semibold transition-all shadow-sm ${statusFilter === 'pending' ? 'bg-white text-amber-700 ring-1 ring-black/5' : 'text-slate-500 hover:text-slate-900 shadow-none'}`}>Bekleyen</button>
            </div>
         </div>
       </div>
@@ -657,118 +717,230 @@ export default function InvoicesPage() {
           </div>
         ) : (
           filteredInvoices.map((invoice) => (
-            <div key={invoice.id} className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-shadow">
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-2">
-                  <h3 className="font-bold text-slate-900 text-lg">#{invoice.invoice_number}</h3>
-                  <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${invoice.status === 'processed' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                    {invoice.status === 'processed' ? 'İşlendi' : 'Bekliyor'}
-                  </span>
-                  <span className="flex items-center gap-1 text-xs text-slate-400">
-                    <Calendar className="w-3 h-3" />
-                    {new Date(invoice.invoice_date).toLocaleDateString('tr-TR')}
-                  </span>
-                </div>
-                {invoice.customer_name && (
-                  <p className="text-sm text-slate-600 mb-1 font-medium">{invoice.customer_name}</p>
-                )}
-                <p className="text-base font-bold text-slate-900 mt-1">
-                  ₺{(invoice.total_amount || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </p>
-                {!invoice.file_url && (
-                  <div className="mt-2 p-3 border border-amber-200 bg-amber-50 rounded-lg text-amber-800 text-sm">
-                    Fatura yüklemeniz bekleniyor
+            <div key={invoice.id} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md transition-all duration-200 group">
+              {/* Card Header & Main Info */}
+              <div className="p-5 flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+                <div className="flex items-start gap-4 flex-1">
+                  {/* Icon/Status Box */}
+                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${
+                    invoice.status === 'processed' 
+                      ? 'bg-emerald-50 text-emerald-600' 
+                      : 'bg-amber-50 text-amber-600'
+                  }`}>
+                    <FileText className="w-6 h-6" />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <h3 className="font-bold text-slate-900 text-lg tracking-tight">#{invoice.invoice_number}</h3>
+                      {invoice.marketplace && (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-xs font-medium border border-slate-200 capitalize">
+                          {invoice.marketplace}
+                        </span>
+                      )}
+                      <span className="flex items-center gap-1 text-xs text-slate-400 ml-auto md:ml-0">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {new Date(invoice.invoice_date).toLocaleDateString('tr-TR')}
+                      </span>
+                    </div>
+                    
+                    {invoice.customer_name && (
+                      <p className="text-slate-600 font-medium truncate">{invoice.customer_name}</p>
+                    )}
+                    
                     <div className="mt-2 flex items-center gap-2">
-                      <input
-                        type="file"
-                        accept="image/*,.pdf"
-                        onChange={(e) => setPendingUploads(prev => ({ ...prev, [invoice.id]: e.target.files?.[0] || null }))}
-                        className="text-xs"
-                      />
-                      <button
-                        onClick={async () => {
-                          if (!company) return;
-                          const file = pendingUploads[invoice.id];
-                          if (!file) return;
-                          const uploaded = await uploadInvoiceFile(company.id, file);
-                          await updateInvoice(company.id, invoice.id, { file_url: uploaded.url, file_path: uploaded.path, status: 'processed' });
-                          setPendingUploads(prev => ({ ...prev, [invoice.id]: null }));
-                          fetchInvoices();
-                        }}
-                        className="px-3 py-1 bg-slate-900 text-white rounded-md text-xs hover:bg-slate-800"
-                      >
-                        Yükle
-                      </button>
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
+                        invoice.status === 'processed' 
+                          ? 'bg-emerald-100 text-emerald-700' 
+                          : 'bg-amber-100 text-amber-700'
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${
+                          invoice.status === 'processed' ? 'bg-emerald-500' : 'bg-amber-500'
+                        }`} />
+                        {invoice.status === 'processed' ? 'Tamamlandı' : 'Bekliyor'}
+                      </span>
                     </div>
                   </div>
-                )}
-                {invoice.file_url && (
-                  <div className="mt-2 text-xs text-slate-500">
-                    Dosya yüklendi. İsterseniz değiştirip yeniden yükleyebilirsiniz.
+                </div>
+
+                {/* Amount & Quick Actions */}
+                <div className="flex flex-row md:flex-col items-center md:items-end justify-between w-full md:w-auto gap-4 md:gap-1 pl-16 md:pl-0">
+                  <div className="text-right">
+                    <p className="text-sm text-slate-500 font-medium">Toplam Tutar (KDV Dahil)</p>
+                    <p className="text-2xl font-bold text-slate-900 tracking-tight">
+                      ₺{getInvoiceTotal(invoice).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
                   </div>
-                )}
+                </div>
               </div>
-              <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                {!(invoice.marketplace && ['trendyol', 'pazarama'].includes(invoice.marketplace.toLowerCase())) && (
-                  <button
-                    onClick={() => toggleProcessed(invoice)}
-                    className={`p-2.5 rounded-lg transition-colors ${invoice.status === 'processed' ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
-                    title={invoice.status === 'processed' ? 'İşlenmedi Yap' : 'İşlendi Olarak İşaretle'}
-                  >
-                    {invoice.status === 'processed' ? <Check className="w-5 h-5" /> : <X className="w-5 h-5" />}
-                  </button>
-                )}
-                {(!(invoice.marketplace && ['trendyol', 'pazarama'].includes(invoice.marketplace.toLowerCase())) || !!invoice.file_url) && (
-                  <button
-                    onClick={() => handlePrint(invoice)}
-                    className="p-2.5 text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-lg transition-colors"
-                    title="Yazdır"
-                  >
-                    <Printer className="w-5 h-5" />
-                  </button>
-                )}
-                {invoice.file_url && (
-                  <a
-                    href={invoice.file_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-2.5 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
-                    title="Dosyayı İndir"
-                  >
-                    <Download className="w-5 h-5" />
-                  </a>
-                )}
-                {invoice.file_url && (
-                  <label className="p-2.5 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer" title="Dosyayı Değiştir">
-                    <input
-                      type="file"
-                      accept="image/*,.pdf"
-                      onChange={async (e) => {
-                        if (!company) return;
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        // Delete previous file if exists
-                        if (invoice.file_path) {
-                          await deleteInvoiceFile(invoice.file_path);
-                        }
-                        const uploaded = await uploadInvoiceFile(company.id, file);
-                        await updateInvoice(company.id, invoice.id, { file_url: uploaded.url, file_path: uploaded.path });
-                        fetchInvoices();
-                      }}
-                      className="hidden"
-                    />
-                    Değiştir
-                  </label>
-                )}
-                {!(invoice.marketplace && ['trendyol', 'pazarama'].includes(invoice.marketplace.toLowerCase()) && invoice.sale_id) && (
-                  <button
-                    onClick={() => handleDelete(invoice.id, invoice.file_path)}
-                    className="p-2.5 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
-                    title="Sil"
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                )}
+
+              {/* Expandable/Contextual Action Area */}
+              <div className="bg-slate-50 border-t border-slate-100 px-5 py-3 flex flex-col md:flex-row gap-4 items-center justify-between">
+                
+                {/* Left Side: Upload / Alert */}
+                <div className="w-full md:w-auto flex-1">
+                  {!invoice.file_url ? (
+                    <div className="space-y-3">
+                      {invoice.marketplace && ['trendyol', 'pazarama'].includes(invoice.marketplace.toLowerCase()) && (
+                        <div className="flex items-center justify-between gap-4 p-3 bg-indigo-50 border border-indigo-100 rounded-lg">
+                          <div className="flex items-center gap-2 text-indigo-700">
+                            <div className="p-1.5 bg-indigo-100 rounded-md">
+                              <DollarSign className="w-4 h-4" />
+                            </div>
+                            <span className="text-sm font-medium">Fatura henüz kesilmemiş</span>
+                          </div>
+                          <a 
+                            href="https://app.robom.com/sales/" 
+                            target="_blank" 
+                            rel="noreferrer"
+                            className="text-xs font-semibold bg-indigo-600 text-white px-3 py-1.5 rounded-md hover:bg-indigo-700 transition-colors shadow-sm whitespace-nowrap"
+                          >
+                            Robom'a Git
+                          </a>
+                        </div>
+                      )}
+                      
+                      <div className="flex items-center gap-3 w-full">
+                        <div className="relative flex-1 group/file">
+                          <label className={`
+                            flex items-center justify-between w-full px-4 py-2.5 
+                            border-2 border-dashed rounded-xl cursor-pointer transition-all
+                            ${pendingUploads[invoice.id] 
+                              ? 'border-blue-300 bg-blue-50/50 text-blue-700' 
+                              : 'border-slate-300 hover:border-blue-400 hover:bg-slate-50 text-slate-500 hover:text-blue-600'
+                            }
+                          `}>
+                            <div className="flex items-center gap-3 overflow-hidden">
+                              <div className={`
+                                p-2 rounded-lg transition-colors
+                                ${pendingUploads[invoice.id] ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400 group-hover/file:text-blue-500 group-hover/file:bg-blue-50'}
+                              `}>
+                                <FileText className="w-5 h-5" />
+                              </div>
+                              <span className="text-sm font-medium truncate">
+                                {pendingUploads[invoice.id]?.name || "Fatura Dosyası Seçin (PDF/Resim)"}
+                              </span>
+                            </div>
+                            
+                            {!pendingUploads[invoice.id] && (
+                              <span className="text-xs font-semibold bg-slate-100 px-2 py-1 rounded text-slate-500 group-hover/file:bg-blue-100 group-hover/file:text-blue-600 transition-colors">
+                                Gözat
+                              </span>
+                            )}
+
+                            <input
+                              type="file"
+                              accept="image/*,.pdf"
+                              onChange={(e) => setPendingUploads(prev => ({ ...prev, [invoice.id]: e.target.files?.[0] || null }))}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+
+                        {pendingUploads[invoice.id] && (
+                          <button
+                            onClick={() => handleFileUpload(invoice)}
+                            disabled={uploadingIds[invoice.id]}
+                            className={`
+                              px-5 py-2.5 rounded-xl text-sm font-bold shadow-sm transition-all flex items-center gap-2
+                              ${uploadingIds[invoice.id]
+                                ? 'bg-slate-100 text-slate-400 cursor-wait'
+                                : 'bg-blue-600 text-white hover:bg-blue-700 hover:shadow-md active:scale-95'
+                              }
+                            `}
+                          >
+                            {uploadingIds[invoice.id] ? (
+                              <>
+                                <div className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
+                                Yükleniyor...
+                              </>
+                            ) : (
+                              <>
+                                <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                                Yükle
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-sm text-slate-500">
+                      <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
+                      Fatura dosyası yüklendi
+                    </div>
+                  )}
+                </div>
+
+                {/* Right Side: Action Buttons */}
+                <div className="flex items-center gap-2 w-full md:w-auto justify-end pt-3 md:pt-0 border-t md:border-t-0 border-slate-200 md:border-none">
+                  {!isMarketplace(invoice) && (
+                    <button
+                      onClick={() => toggleProcessed(invoice)}
+                      className={`p-2 rounded-lg border transition-all ${
+                        invoice.status === 'processed' 
+                          ? 'bg-white border-slate-200 text-slate-400 hover:text-emerald-600 hover:border-emerald-200' 
+                          : 'bg-white border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-200'
+                      }`}
+                      title={invoice.status === 'processed' ? 'İşlenmedi Yap' : 'İşlendi Olarak İşaretle'}
+                    >
+                      {invoice.status === 'processed' ? <X className="w-4 h-4" /> : <Check className="w-4 h-4" />}
+                    </button>
+                  )}
+                  
+                  {(!isMarketplace(invoice) || !!invoice.file_url) && (
+                    <button
+                      onClick={() => handlePrint(invoice)}
+                      className="p-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:border-slate-300 hover:text-slate-900 transition-all shadow-sm"
+                      title="Yazdır"
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {invoice.file_url && (
+                    <>
+                      <a
+                        href={invoice.file_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-2 bg-white border border-slate-200 text-blue-600 rounded-lg hover:border-blue-200 hover:bg-blue-50 transition-all shadow-sm"
+                        title="Dosyayı İndir"
+                      >
+                        <Download className="w-4 h-4" />
+                      </a>
+                      <label className="p-2 bg-white border border-slate-200 text-indigo-600 rounded-lg hover:border-indigo-200 hover:bg-indigo-50 transition-all shadow-sm cursor-pointer" title="Dosyayı Değiştir">
+                        <input
+                          type="file"
+                          accept="image/*,.pdf"
+                          onChange={async (e) => {
+                            if (!company) return;
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            if (invoice.file_path) {
+                              await deleteInvoiceFile(invoice.file_path);
+                            }
+                            const uploaded = await uploadInvoiceFile(company.id, file);
+                            await updateInvoice(company.id, invoice.id, { file_url: uploaded.url, file_path: uploaded.path });
+                            fetchInvoices();
+                          }}
+                          className="hidden"
+                        />
+                        <FileText className="w-4 h-4" />
+                      </label>
+                    </>
+                  )}
+
+                  {!isMarketplace(invoice) && (
+                    <button
+                      onClick={() => handleDelete(invoice.id, invoice.file_path)}
+                      className="p-2 bg-white border border-slate-200 text-red-600 rounded-lg hover:border-red-200 hover:bg-red-50 transition-all shadow-sm"
+                      title="Sil"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))

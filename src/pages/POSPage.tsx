@@ -16,7 +16,6 @@ import {
   insertExpense,
   listCustomers,
   insertCustomer,
-  updateCustomerBalance
 } from '../lib/firestoreRepo';
 
 const BANKS = ['Akbank', 'Yapı Kredi', 'Garanti BBVA', 'Ziraat Bankası', 'İş Bankası', 'QNB Finansbank', 'Halkbank', 'Vakıfbank', 'Diğer'];
@@ -290,7 +289,7 @@ export default function POSPage() {
                     setScanNotification({ message: `Ürün Bulunamadı: ${decodedText}`, type: 'error' });
                     console.warn('Ürün bulunamadı:', decodedText);
                 }
-            }, (errorMessage) => {
+            }, () => {
                 // ignore errors
             });
             scannerRef.current = scanner;

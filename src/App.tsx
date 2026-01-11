@@ -7,11 +7,12 @@ import SalesPage from './pages/SalesPage';
 import MarketplaceOrderEntryPage from './pages/MarketplaceOrderEntryPage';
 import FinancialsPage from './pages/FinancialsPage';
 import XMLImportPage from './pages/XMLImportPage';
+import XMLPage from './pages/XMLPage';
 import CustomersPage from './pages/CustomersPage';
 import BarcodePage from './pages/BarcodePage';
-import SettingsPage from './pages/SettingsPage';
 import Navbar from './components/Navbar';
 import CompanySetupPage from './pages/CompanySetupPage';
+import CustomerDetailPage from './pages/CustomerDetailPage';
 
 function AppContent() {
   const { user, company, loading } = useAuth();
@@ -45,11 +46,13 @@ function AppContent() {
           <Route path="/sales" element={<SalesPage />} />
           <Route path="/financials" element={<FinancialsPage />} />
           <Route path="/customers" element={<CustomersPage />} />
+          <Route path="/customers/:customerId" element={<CustomerDetailPage />} />
           <Route path="/barcode" element={<BarcodePage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings" element={<Navigate to="/sales?tab=marketplace" replace />} />
           <Route path="/expenses" element={<Navigate to="/financials" replace />} />
           <Route path="/bank-accounts" element={<Navigate to="/financials" replace />} />
           <Route path="/marketplace-orders/new" element={<MarketplaceOrderEntryPage />} />
+          <Route path="/xml" element={<XMLPage />} />
           <Route path="/xml-import" element={<XMLImportPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

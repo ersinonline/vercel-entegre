@@ -161,7 +161,7 @@ export default function ExpensesPage() {
     return acc;
   }, {} as Record<string, number>);
   
-  const sortedBreakdown = Object.entries(breakdown).sort((a, b) => b[1] - a[1]);
+  const sortedBreakdown = (Object.entries(breakdown) as Array<[string, number]>).sort((a, b) => b[1] - a[1]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
